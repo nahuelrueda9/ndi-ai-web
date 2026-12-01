@@ -50,6 +50,12 @@ type Notificacion = {
   updatedAt?: Timestamp;
 };
 
+function extraerFechaDeTexto(texto?: string): string | null {
+  if (!texto) return null;
+  const coincidencia = texto.match(/\b(\d{4}-\d{2}-\d{2})\b/);
+  return coincidencia ? coincidencia[1] : null;
+}
+
 export default function NotificacionesPage() {
   const params = useParams();
   const router = useRouter();
@@ -287,16 +293,33 @@ export default function NotificacionesPage() {
       router.push(
         `/empresas/${empresaId}/conversaciones/${notificacion.chatId}`
       );
+      return;
+    }
+
+    if (empresaId) {
+      const fechaTurno = extraerFechaDeTexto(notificacion.descripcion);
+      if (
+        fechaTurno ||
+        notificacion.tipo === "lead" ||
+        notificacion.titulo?.toLowerCase().includes("reserva") ||
+        notificacion.titulo?.toLowerCase().includes("turno")
+      ) {
+        router.push(
+          fechaTurno
+            ? `/empresas/${empresaId}/agenda?fecha=${fechaTurno}`
+            : `/empresas/${empresaId}/agenda`
+        );
+      }
     }
   }
 
   if (cargando) {
     return (
-      <main className="mx-auto max-w-7xl p-3 text-zinc-900 dark:text-white sm:p-6">
+      <main className="mx-auto max-w-7xl bg-white p-3 text-zinc-900 dark:bg-zinc-950 dark:text-white sm:p-6">
         <div className="rounded-xl border border-zinc-200 bg-white p-6 text-center dark:border-zinc-800 dark:bg-zinc-900 sm:rounded-2xl sm:p-10">
-          <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-zinc-300 border-t-blue-500 dark:border-zinc-700 sm:h-8 sm:w-8" />
+          <div className="mx-auto h-6 w-6 rounded-full border-2 border-zinc-300 border-t-blue-600 dark:border-zinc-700 sm:h-8 sm:w-8" />
 
-          <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400 sm:mt-4 sm:text-sm">
+          <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-400 sm:mt-4 sm:text-sm">
             Cargando notificaciones...
           </p>
         </div>
@@ -305,7 +328,7 @@ export default function NotificacionesPage() {
   }
 
   return (
-    <main className="mx-auto max-w-7xl p-3 text-zinc-900 dark:text-white sm:p-6">
+    <main className="mx-auto max-w-7xl bg-white p-3 text-zinc-900 dark:bg-zinc-950 dark:text-white sm:p-6">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-5">
         <div className="flex items-center gap-2 sm:gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-500/10 sm:h-12 sm:w-12 sm:rounded-2xl">
@@ -328,7 +351,7 @@ export default function NotificacionesPage() {
             type="button"
             onClick={marcarTodasComoLeidas}
             disabled={noLeidas === 0 || procesando || eliminandoTodas}
-            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-2.5 py-2 text-[9px] font-semibold text-zinc-700 transition hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 sm:gap-2 sm:rounded-xl sm:px-4 sm:py-3 sm:text-sm"
+            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-2.5 py-2 text-[9px] font-semibold text-zinc-700 hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 sm:gap-2 sm:rounded-xl sm:px-4 sm:py-3 sm:text-sm"
           >
             <CheckCheck className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
 
@@ -342,7 +365,7 @@ export default function NotificacionesPage() {
               type="button"
               onClick={eliminarTodasLasNotificaciones}
               disabled={notificaciones.length === 0 || eliminandoTodas || procesando}
-              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-2 text-[9px] font-semibold text-red-600 transition hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-50 dark:text-red-300 sm:gap-2 sm:rounded-xl sm:px-4 sm:py-3 sm:text-sm"
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-2 text-[9px] font-semibold text-red-600 hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-50 dark:text-red-300 sm:gap-2 sm:rounded-xl sm:px-4 sm:py-3 sm:text-sm"
             >
               <Trash2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
 
@@ -400,6 +423,14 @@ export default function NotificacionesPage() {
         ) : (
           notificaciones.map((item) => {
             const Icono = obtenerIcono(item.tipo);
+            const tieneDestino = Boolean(
+              item.url ||
+                item.chatId ||
+                extraerFechaDeTexto(item.descripcion) ||
+                item.tipo === "lead" ||
+                item.titulo?.toLowerCase().includes("reserva") ||
+                item.titulo?.toLowerCase().includes("turno")
+            );
 
             return (
               <button
@@ -407,7 +438,7 @@ export default function NotificacionesPage() {
                 type="button"
                 onClick={() => marcarComoLeida(item)}
                 className={[
-                  "flex w-full items-start gap-2.5 rounded-xl border p-3 text-left transition sm:gap-4 sm:rounded-2xl sm:p-5",
+                  "flex w-full items-start gap-2.5 rounded-xl border p-3 text-left sm:gap-4 sm:rounded-2xl sm:p-5",
                   item.leida
                     ? "border-zinc-200 bg-white hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:bg-zinc-800/70"
                     : "border-blue-500/30 bg-blue-500/10 hover:bg-blue-500/15",
@@ -445,7 +476,7 @@ export default function NotificacionesPage() {
                       "Sin descripción disponible."}
                   </p>
 
-                  {(item.url || item.chatId) && (
+                  {tieneDestino && (
                     <p
                       className={`mt-1.5 text-[9px] font-medium sm:mt-3 sm:text-xs ${
                         esEdduBarber

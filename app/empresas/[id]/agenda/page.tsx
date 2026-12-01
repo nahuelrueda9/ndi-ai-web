@@ -1,12 +1,13 @@
 "use client";
 
 import {
+  Suspense,
   useEffect,
   useMemo,
   useState,
   type FormEvent,
 } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import {
   addDoc,
   collection,
@@ -370,9 +371,10 @@ function ResumenCard({
 // ==========================================
 // 2. COMPONENTE PRINCIPAL DE AGENDA
 // ==========================================
-export default function AgendaPage() {
+function AgendaPageContent() {
   const params = useParams();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const parametroEmpresa = params.id ?? params.empresaId;
 
   const empresaId = Array.isArray(parametroEmpresa)
@@ -419,6 +421,19 @@ export default function AgendaPage() {
   const [agendaHabilitada, setAgendaHabilitada] = useState<boolean | null>(null);
   const [empresaDocData, setEmpresaDocData] = useState<EmpresaPlan | null>(null);
   const [, setAgendaConfig] = useState<AgendaConfig>(AGENDA_CONFIG_INICIAL);
+
+  const fechaQuery = searchParams.get("fecha");
+
+  useEffect(() => {
+    if (!fechaQuery || !/^\d{4}-\d{2}-\d{2}$/.test(fechaQuery)) return;
+    const [anio, mes] = fechaQuery.split("-").map(Number);
+    if (!anio || !mes) return;
+
+    setFechaSeleccionada(fechaQuery);
+    setMesActual(new Date(anio, mes - 1, 1));
+    setVistaActual("agenda");
+    setConfirmandoEliminarId(null);
+  }, [fechaQuery]);
 
   useEffect(() => {
     if (!esSoloConfirmadoSinSelector) return;
@@ -1959,5 +1974,21 @@ export default function AgendaPage() {
         </Card>
       )}
     </section>
+  );
+}
+
+export default function AgendaPage() {
+  return (
+    <Suspense
+      fallback={
+        <section className="mx-auto w-full max-w-7xl px-3 py-4 sm:px-8 sm:py-8">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
+            Cargando agenda...
+          </div>
+        </section>
+      }
+    >
+      <AgendaPageContent />
+    </Suspense>
   );
 }
