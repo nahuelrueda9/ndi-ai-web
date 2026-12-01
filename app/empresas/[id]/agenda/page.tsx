@@ -21,6 +21,7 @@ import {
 import {
   Calendar as CalendarIcon,
   CalendarDays,
+  CalendarRange,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -43,6 +44,8 @@ import {
 import Button from "@/components/Ui/Button";
 import Card from "@/components/Ui/Card";
 import Input from "@/components/Ui/Input";
+
+const EMPRESA_EDDU_ID = "GDZmf3NX15fIDLfEidZl";
 
 type EstadoTurno =
   | "pendiente"
@@ -165,6 +168,10 @@ function obtenerFechaISO(fecha: Date) {
   return `${anio}-${mes}-${dia}`;
 }
 
+function obtenerMinutosActuales(fecha = new Date()): number {
+  return fecha.getHours() * 60 + fecha.getMinutes();
+}
+
 function obtenerMananaISO() {
   const manana = new Date();
   manana.setDate(manana.getDate() + 1);
@@ -259,6 +266,7 @@ function normalizarAgendaConfig(config?: EmpresaPlan["agendaConfig"]): AgendaCon
 }
 
 function convertirHoraAMinutos(hora: string): number {
+  if (!hora) return 0;
   const [h, m] = hora.split(":").map(Number);
   return (h || 0) * 60 + (m || 0);
 }
@@ -317,14 +325,40 @@ function formatearFechaTexto(fechaISO: string): string {
   });
 }
 
-function ResumenCard({ titulo, valor, icono }: { titulo: string; valor: number; icono: React.ReactNode }) {
+function ResumenCard({
+  titulo,
+  valor,
+  icono,
+  esEdduBarber = false,
+  className = "",
+}: {
+  titulo: string;
+  valor: React.ReactNode;
+  icono: React.ReactNode;
+  esEdduBarber?: boolean;
+  className?: string;
+}) {
+  const iconoClase = esEdduBarber
+    ? "bg-[#ED192D]/15 text-[#ED192D] border border-[#ED192D]/30"
+    : "bg-cyan-500/10 text-cyan-600 dark:text-cyan-400";
+
   return (
-    <Card className="p-4 flex items-center justify-between">
-      <div>
-        <p className="text-xs font-medium text-slate-500 dark:text-zinc-400">{titulo}</p>
-        <p className="mt-1 text-xl font-bold text-slate-950 dark:text-white sm:text-2xl">{valor}</p>
+    <Card
+      className={`p-3 sm:p-4 flex items-center justify-between gap-2 sm:gap-3 ${
+        esEdduBarber ? "border-zinc-800 bg-zinc-950/90" : ""
+      } ${className}`}
+    >
+      <div className="min-w-0">
+        <p className="text-[11px] font-medium text-slate-500 dark:text-zinc-400 sm:text-xs">
+          {titulo}
+        </p>
+        <div className="mt-1 text-lg font-bold text-slate-950 dark:text-white sm:text-2xl">
+          {valor}
+        </div>
       </div>
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-cyan-500/10 text-cyan-600 dark:text-cyan-400">
+      <div
+        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg sm:h-10 sm:w-10 sm:rounded-xl ${iconoClase}`}
+      >
         {icono}
       </div>
     </Card>
@@ -343,12 +377,16 @@ export default function AgendaPage() {
     ? parametroEmpresa[0]
     : (parametroEmpresa as string | undefined);
 
+  const esSoloConfirmadoSinSelector = empresaId === EMPRESA_EDDU_ID;
+  const estadoNuevoPorDefecto: EstadoTurno = esSoloConfirmadoSinSelector
+    ? "confirmado"
+    : "pendiente";
+
   const [turnos, setTurnos] = useState<Turno[]>([]);
   const [serviciosCatalogo, setServiciosCatalogo] = useState<CatalogoServicio[]>([]);
   const [editandoId, setEditandoId] = useState<string | null>(null);
   const [confirmandoEliminarId, setConfirmandoEliminarId] = useState<string | null>(null);
 
-  // Estados para agendar múltiples días o repetición semanal
   const [modoRepeticion, setModoRepeticion] = useState<ModoRepeticion>("unico");
   const [cantidadSemanas, setCantidadSemanas] = useState("4");
   const [fechaExtraInput, setFechaExtraInput] = useState(obtenerFechaISO(new Date()));
@@ -364,6 +402,7 @@ export default function AgendaPage() {
   });
 
   const [fechaSeleccionada, setFechaSeleccionada] = useState(obtenerFechaISO(new Date()));
+  const [ahoraMinutos, setAhoraMinutos] = useState(() => obtenerMinutosActuales());
   const [formulario, setFormulario] = useState<FormularioTurno>(FORMULARIO_INICIAL);
   const [mostrandoFormulario, setMostrandoFormulario] = useState(false);
   const [filtroEstado, setFiltroEstado] = useState<FiltroEstado>("todos");
@@ -378,6 +417,17 @@ export default function AgendaPage() {
   const [agendaHabilitada, setAgendaHabilitada] = useState<boolean | null>(null);
   const [empresaDocData, setEmpresaDocData] = useState<EmpresaPlan | null>(null);
   const [, setAgendaConfig] = useState<AgendaConfig>(AGENDA_CONFIG_INICIAL);
+
+  useEffect(() => {
+    if (!esSoloConfirmadoSinSelector) return;
+
+    setAhoraMinutos(obtenerMinutosActuales());
+    const intervalo = setInterval(() => {
+      setAhoraMinutos(obtenerMinutosActuales());
+    }, 30000);
+
+    return () => clearInterval(intervalo);
+  }, [esSoloConfirmadoSinSelector]);
 
   const esAlojamiento = useMemo(() => {
     const textoDetectar = [
@@ -423,7 +473,21 @@ export default function AgendaPage() {
 
   const singularAgenda = esAlojamiento ? "reserva" : usaReservas ? "reserva" : "turno";
   const pluralAgenda = esAlojamiento ? "reservas" : usaReservas ? "reservas" : "turnos";
-  const tituloAgenda = esAlojamiento ? "Agenda de Reservas" : usaReservas ? "Agenda y Reservas" : "Agenda y Turnos";
+  const tituloAgenda = esSoloConfirmadoSinSelector
+    ? "Eddu Barber · Agenda"
+    : esAlojamiento
+    ? "Agenda de Reservas"
+    : usaReservas
+    ? "Agenda y Reservas"
+    : "Agenda y Turnos";
+
+  const botonPrimarioClase = esSoloConfirmadoSinSelector
+    ? "bg-[#ED192D] text-white hover:bg-red-700 border-transparent"
+    : "";
+
+  const acentoTextoClase = esSoloConfirmadoSinSelector
+    ? "text-[#ED192D]"
+    : "text-cyan-600 dark:text-cyan-400";
 
   const fechasObjetivoTurno = useMemo(() => {
     if (editandoId || esAlojamiento) {
@@ -580,8 +644,42 @@ export default function AgendaPage() {
       });
   }, [turnos, filtroEstado]);
 
+  const proximoTurnoHoy = useMemo(() => {
+    const hoy = obtenerFechaISO(new Date());
+
+    const turnosDeHoyOrdenados = turnos
+      .filter(
+        (turno) =>
+          turno.fecha === hoy &&
+          turno.estado !== "cancelado" &&
+          turno.estado !== "no_asistio"
+      )
+      .sort((a, b) => convertirHoraAMinutos(a.hora) - convertirHoraAMinutos(b.hora));
+
+    return (
+      turnosDeHoyOrdenados.find((turno) => {
+        const inicio = convertirHoraAMinutos(turno.hora);
+        const fin = inicio + (Number(turno.duracionMinutos) || 0);
+        return fin > ahoraMinutos;
+      }) || null
+    );
+  }, [turnos, ahoraMinutos]);
+
   const resumen = useMemo(() => {
     const hoy = obtenerFechaISO(new Date());
+
+    const enDiaSeleccionado = turnos.filter((turno) => {
+      if (turno.tipoReserva === "alojamiento" && turno.fechaEntrada && turno.fechaSalida) {
+        return fechaSeleccionada >= turno.fechaEntrada && fechaSeleccionada <= turno.fechaSalida;
+      }
+      return turno.fecha === fechaSeleccionada;
+    }).length;
+
+    const proximos = turnos.filter((turno) => {
+      const fechaInicio = turno.fechaEntrada || turno.fecha || "";
+      const fechaFin = turno.fechaSalida || fechaInicio;
+      return turno.tipoReserva === "alojamiento" ? fechaFin >= hoy : fechaInicio >= hoy;
+    }).length;
 
     return {
       total: turnos.length,
@@ -593,8 +691,10 @@ export default function AgendaPage() {
       }).length,
       pendientes: turnos.filter((turno) => turno.estado === "pendiente").length,
       confirmados: turnos.filter((turno) => turno.estado === "confirmado").length,
+      enDiaSeleccionado,
+      proximos,
     };
-  }, [turnos]);
+  }, [turnos, fechaSeleccionada]);
 
   const turnosPorFecha = useMemo(() => {
     const mapa = new Map<string, Turno[]>();
@@ -779,7 +879,7 @@ export default function AgendaPage() {
         } else {
           await addDoc(collection(db, "companies", empresaId, "appointments"), {
             ...datosAlojamiento,
-            estado: "pendiente",
+            estado: estadoNuevoPorDefecto,
             origen: "manual",
             createdAt: serverTimestamp(),
           });
@@ -857,7 +957,7 @@ export default function AgendaPage() {
                 duracionMinutos: duracion,
                 notas: formulario.notas.trim(),
                 ...(serieId ? { serieId } : {}),
-                estado: "pendiente",
+                estado: estadoNuevoPorDefecto,
                 origen: "manual",
                 createdAt: serverTimestamp(),
                 updatedAt: serverTimestamp(),
@@ -888,7 +988,7 @@ export default function AgendaPage() {
   }
 
   async function cambiarEstado(turno: Turno, estado: EstadoTurno) {
-    if (!empresaId || procesandoId) return;
+    if (!empresaId || procesandoId || esSoloConfirmadoSinSelector) return;
 
     setProcesandoId(turno.id);
     setError("");
@@ -980,46 +1080,100 @@ export default function AgendaPage() {
       {/* CABECERA */}
       <header className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-cyan-600 dark:text-cyan-400">
-            Gestión Operativa
+          <p
+            className={`text-xs font-semibold uppercase tracking-wider ${
+              esSoloConfirmadoSinSelector
+                ? "text-[#ED192D]"
+                : "text-cyan-600 dark:text-cyan-400"
+            }`}
+          >
+            {esSoloConfirmadoSinSelector ? "Eddu Barber Studio" : "Gestión Operativa"}
           </p>
           <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-slate-950 dark:text-white sm:text-3xl">
             {tituloAgenda}
           </h1>
           <p className="mt-1 text-xs text-slate-600 dark:text-zinc-400 sm:text-sm">
-            Disponibilidad, reservas, reprogramaciones y seguimiento de clientes.
+            {esSoloConfirmadoSinSelector
+              ? "Turnos confirmados del día, próximos horarios y gestión rápida."
+              : "Disponibilidad, reservas, reprogramaciones y seguimiento de clientes."}
           </p>
         </div>
 
-        <Button type="button" className="touch-manipulation" onClick={() => abrirNuevoTurno()}>
+        <Button
+          type="button"
+          className={`touch-manipulation ${botonPrimarioClase}`}
+          onClick={() => abrirNuevoTurno()}
+        >
           <Plus className="mr-1.5 h-4 w-4" />
           {esAlojamiento ? "Nueva reserva" : usaReservas ? "Nueva reserva" : "Nuevo turno"}
         </Button>
       </header>
 
       {/* METRICAS */}
-      <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
-        <ResumenCard
-          titulo={pluralAgenda.charAt(0).toUpperCase() + pluralAgenda.slice(1) + " totales"}
-          valor={resumen.total}
-          icono={<CalendarDays className="h-5 w-5" />}
-        />
-        <ResumenCard
-          titulo={esAlojamiento ? "Huéspedes hoy" : "Para hoy"}
-          valor={resumen.hoy}
-          icono={<Clock3 className="h-5 w-5" />}
-        />
-        <ResumenCard
-          titulo="Pendientes"
-          valor={resumen.pendientes}
-          icono={<UserRound className="h-5 w-5" />}
-        />
-        <ResumenCard
-          titulo="Confirmados"
-          valor={resumen.confirmados}
-          icono={<CheckCircle2 className="h-5 w-5" />}
-        />
-      </div>
+      {esSoloConfirmadoSinSelector ? (
+        <div className="mb-6 grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-4">
+          <ResumenCard
+            titulo="En el día"
+            valor={resumen.enDiaSeleccionado}
+            esEdduBarber
+            icono={<CalendarIcon className="h-4 w-4 sm:h-5 sm:w-5" />}
+          />
+          <ResumenCard
+            titulo="Próximos"
+            valor={resumen.proximos}
+            esEdduBarber
+            icono={<CalendarRange className="h-4 w-4 sm:h-5 sm:w-5" />}
+          />
+          <ResumenCard
+            titulo="Próximo turno"
+            esEdduBarber
+            className="col-span-2"
+            valor={
+              proximoTurnoHoy ? (
+                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <span className="text-base text-[#ED192D] sm:text-2xl">
+                    {proximoTurnoHoy.hora} hs
+                  </span>
+                  <span className="truncate text-base sm:text-xl">
+                    {proximoTurnoHoy.nombreCliente}
+                  </span>
+                  <span className="text-xs font-normal text-slate-500 dark:text-zinc-400">
+                    · {proximoTurnoHoy.servicio}
+                  </span>
+                </div>
+              ) : (
+                <span className="text-xs font-medium text-slate-500 dark:text-zinc-400 sm:text-sm">
+                  Sin más turnos por hoy
+                </span>
+              )
+            }
+            icono={<Clock3 className="h-4 w-4 sm:h-5 sm:w-5" />}
+          />
+        </div>
+      ) : (
+        <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
+          <ResumenCard
+            titulo={pluralAgenda.charAt(0).toUpperCase() + pluralAgenda.slice(1) + " totales"}
+            valor={resumen.total}
+            icono={<CalendarDays className="h-5 w-5" />}
+          />
+          <ResumenCard
+            titulo={esAlojamiento ? "Huéspedes hoy" : "Para hoy"}
+            valor={resumen.hoy}
+            icono={<Clock3 className="h-5 w-5" />}
+          />
+          <ResumenCard
+            titulo="Pendientes"
+            valor={resumen.pendientes}
+            icono={<UserRound className="h-5 w-5" />}
+          />
+          <ResumenCard
+            titulo="Confirmados"
+            valor={resumen.confirmados}
+            icono={<CheckCircle2 className="h-5 w-5" />}
+          />
+        </div>
+      )}
 
       {mensaje && (
         <Card className="mb-5 border-emerald-200 bg-emerald-50 p-3.5 dark:border-emerald-500/20 dark:bg-emerald-500/10">
@@ -1172,12 +1326,11 @@ export default function AgendaPage() {
               )}
             </div>
 
-            {/* REPETICIÓN SEMANAL / MÚLTIPLES FECHAS DE DISTINTOS MESES */}
             {!esAlojamiento && !editandoId && (
               <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-zinc-800 dark:bg-zinc-950/60 space-y-3">
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <p className="text-xs font-bold uppercase tracking-wider text-cyan-600 dark:text-cyan-400">
+                    <p className={`text-xs font-bold uppercase tracking-wider ${acentoTextoClase}`}>
                       Frecuencia / Varios días
                     </p>
                     <p className="text-xs text-slate-500 dark:text-zinc-400">
@@ -1200,7 +1353,9 @@ export default function AgendaPage() {
                         className={[
                           "touch-manipulation rounded-lg px-2.5 py-1.5 text-xs font-semibold transition",
                           modoRepeticion === opcion.id
-                            ? "bg-blue-600 text-white"
+                            ? esSoloConfirmadoSinSelector
+                              ? "bg-[#ED192D] text-white"
+                              : "bg-blue-600 text-white"
                             : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300",
                         ].join(" ")}
                       >
@@ -1262,7 +1417,11 @@ export default function AgendaPage() {
                       {fechasObjetivoTurno.map((fechaItem) => (
                         <span
                           key={fechaItem}
-                          className="inline-flex items-center gap-1 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1 text-[11px] font-semibold text-cyan-700 dark:text-cyan-300"
+                          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
+                            esSoloConfirmadoSinSelector
+                              ? "border-[#ED192D]/30 bg-[#ED192D]/15 text-[#ED192D]"
+                              : "border-cyan-500/30 bg-cyan-500/10 text-cyan-700 dark:text-cyan-300"
+                          }`}
                         >
                           {formatearFechaCorta(fechaItem)}
                           {modoRepeticion === "fechas_multiples" && fechaItem !== formulario.fecha && (
@@ -1314,7 +1473,11 @@ export default function AgendaPage() {
               >
                 Cancelar
               </Button>
-              <Button type="submit" className="touch-manipulation" disabled={guardando}>
+              <Button
+                type="submit"
+                className={`touch-manipulation ${botonPrimarioClase}`}
+                disabled={guardando}
+              >
                 {guardando
                   ? "Guardando..."
                   : editandoId
@@ -1342,7 +1505,9 @@ export default function AgendaPage() {
             className={[
               "flex touch-manipulation items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-semibold transition sm:text-sm",
               vistaActual === "agenda"
-                ? "bg-white text-slate-950 shadow-sm dark:bg-zinc-800 dark:text-white"
+                ? esSoloConfirmadoSinSelector
+                  ? "bg-[#ED192D] text-white shadow-sm"
+                  : "bg-white text-slate-950 shadow-sm dark:bg-zinc-800 dark:text-white"
                 : "text-slate-600 hover:text-slate-950 dark:text-zinc-400 dark:hover:text-white",
             ].join(" ")}
           >
@@ -1358,7 +1523,9 @@ export default function AgendaPage() {
             className={[
               "flex touch-manipulation items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-semibold transition sm:text-sm",
               vistaActual === "mes"
-                ? "bg-white text-slate-950 shadow-sm dark:bg-zinc-800 dark:text-white"
+                ? esSoloConfirmadoSinSelector
+                  ? "bg-[#ED192D] text-white shadow-sm"
+                  : "bg-white text-slate-950 shadow-sm dark:bg-zinc-800 dark:text-white"
                 : "text-slate-600 hover:text-slate-950 dark:text-zinc-400 dark:hover:text-white",
             ].join(" ")}
           >
@@ -1374,7 +1541,9 @@ export default function AgendaPage() {
             className={[
               "flex touch-manipulation items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-semibold transition sm:text-sm",
               vistaActual === "lista"
-                ? "bg-white text-slate-950 shadow-sm dark:bg-zinc-800 dark:text-white"
+                ? esSoloConfirmadoSinSelector
+                  ? "bg-[#ED192D] text-white shadow-sm"
+                  : "bg-white text-slate-950 shadow-sm dark:bg-zinc-800 dark:text-white"
                 : "text-slate-600 hover:text-slate-950 dark:text-zinc-400 dark:hover:text-white",
             ].join(" ")}
           >
@@ -1383,29 +1552,33 @@ export default function AgendaPage() {
           </button>
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
-          <Filter className="h-4 w-4 shrink-0 text-slate-400" />
-          {(
-            ["todos", "pendiente", "confirmado", "completado", "cancelado"] as FiltroEstado[]
-          ).map((estado) => (
-            <button
-              key={estado}
-              type="button"
-              onClick={() => {
-                setFiltroEstado(estado);
-                setConfirmandoEliminarId(null);
-              }}
-              className={[
-                "shrink-0 touch-manipulation rounded-lg px-2.5 py-1 text-xs font-medium transition",
-                filtroEstado === estado
-                  ? "bg-blue-600 text-white font-semibold"
-                  : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:text-white",
-              ].join(" ")}
-            >
-              {estado === "todos" ? "Todos" : ESTADOS[estado].nombre}
-            </button>
-          ))}
-        </div>
+        {!esSoloConfirmadoSinSelector && (
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+            <Filter className="h-4 w-4 shrink-0 text-slate-400" />
+            {(
+              ["todos", "pendiente", "confirmado", "completado", "cancelado"] as FiltroEstado[]
+            ).map((estado) => (
+              <button
+                key={estado}
+                type="button"
+                onClick={() => {
+                  setFiltroEstado(estado);
+                  setConfirmandoEliminarId(null);
+                }}
+                className={[
+                  "shrink-0 touch-manipulation rounded-lg px-2.5 py-1 text-xs font-medium transition",
+                  filtroEstado === estado
+                    ? "bg-blue-600 text-white font-semibold"
+                    : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:text-white",
+                ].join(" ")}
+              >
+                {estado === "todos"
+                  ? pluralAgenda.charAt(0).toUpperCase() + pluralAgenda.slice(1)
+                  : ESTADOS[estado].nombre}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* VISTA 1: AGENDA DIARIA */}
@@ -1424,13 +1597,25 @@ export default function AgendaPage() {
               </Button>
             </div>
             <div className="flex items-center gap-2">
-              <Button type="button" size="sm" variant="secondary" className="touch-manipulation" onClick={irAHoy}>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                className={`touch-manipulation ${
+                  esSoloConfirmadoSinSelector
+                    ? "border-[#ED192D]/40 text-[#ED192D] hover:bg-[#ED192D]/15"
+                    : ""
+                }`}
+                onClick={irAHoy}
+              >
                 Hoy
               </Button>
-              <Button type="button" size="sm" className="touch-manipulation" onClick={() => abrirNuevoTurno(fechaSeleccionada)}>
-                <Plus className="mr-1 h-3.5 w-3.5" />
-                Agregar
-              </Button>
+              {!esSoloConfirmadoSinSelector && (
+                <Button type="button" size="sm" className="touch-manipulation" onClick={() => abrirNuevoTurno(fechaSeleccionada)}>
+                  <Plus className="mr-1 h-3.5 w-3.5" />
+                  Agregar
+                </Button>
+              )}
             </div>
           </div>
 
@@ -1479,14 +1664,14 @@ export default function AgendaPage() {
                         <p className="text-xs text-slate-600 dark:text-zinc-400">
                           {turno.tipoReserva === "alojamiento" ? (
                             <>
-                              <span className="font-medium text-cyan-600 dark:text-cyan-400">Habitación/Estadía:</span>{" "}
+                              <span className={`font-medium ${acentoTextoClase}`}>Habitación/Estadía:</span>{" "}
                               {turno.servicio} | <span className="font-medium">Check-in:</span> {turno.fechaEntrada} al{" "}
                               <span className="font-medium">Check-out:</span> {turno.fechaSalida} ({turno.huespedes || 2}{" "}
                               huéspedes)
                             </>
                           ) : (
                             <>
-                              <span className="font-medium text-cyan-600 dark:text-cyan-400">{turno.hora} hs</span> (
+                              <span className={`font-medium ${acentoTextoClase}`}>{turno.hora} hs</span> (
                               {turno.duracionMinutos} min) — {turno.servicio}
                             </>
                           )}
@@ -1504,18 +1689,24 @@ export default function AgendaPage() {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3 dark:border-zinc-800 sm:border-t-0 sm:pt-0">
-                        <select
-                          value={turno.estado}
-                          onChange={(e) => cambiarEstado(turno, e.target.value as EstadoTurno)}
-                          disabled={procesandoId === turno.id}
-                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-900 outline-none dark:border-zinc-800 dark:bg-zinc-900 dark:text-white"
-                        >
-                          <option value="pendiente">Pendiente</option>
-                          <option value="confirmado">Confirmado</option>
-                          <option value="completado">Finalizado</option>
-                          <option value="cancelado">Cancelado</option>
-                          <option value="no_asistio">No asistió</option>
-                        </select>
+                        {esSoloConfirmadoSinSelector ? (
+                          <span className="rounded-lg border border-[#ED192D]/35 bg-[#ED192D]/15 px-2.5 py-1 text-xs font-semibold text-[#ED192D]">
+                            Confirmado
+                          </span>
+                        ) : (
+                          <select
+                            value={turno.estado}
+                            onChange={(e) => cambiarEstado(turno, e.target.value as EstadoTurno)}
+                            disabled={procesandoId === turno.id}
+                            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-900 outline-none dark:border-zinc-800 dark:bg-zinc-900 dark:text-white"
+                          >
+                            <option value="pendiente">Pendiente</option>
+                            <option value="confirmado">Confirmado</option>
+                            <option value="completado">Finalizado</option>
+                            <option value="cancelado">Cancelado</option>
+                            <option value="no_asistio">No asistió</option>
+                          </select>
+                        )}
 
                         <Button
                           type="button"
@@ -1622,7 +1813,9 @@ export default function AgendaPage() {
                     "min-h-[80px] cursor-pointer touch-manipulation rounded-xl border p-1.5 transition flex flex-col justify-between",
                     dia.esMesActual ? "bg-white dark:bg-zinc-950" : "bg-slate-50/50 opacity-40 dark:bg-zinc-900/50",
                     esSeleccionado
-                      ? "border-blue-600 ring-2 ring-blue-600/20"
+                      ? esSoloConfirmadoSinSelector
+                        ? "border-[#ED192D] ring-2 ring-[#ED192D]/25"
+                        : "border-blue-600 ring-2 ring-blue-600/20"
                       : "border-slate-200 dark:border-zinc-800 hover:border-slate-300",
                   ].join(" ")}
                 >
@@ -1630,13 +1823,23 @@ export default function AgendaPage() {
                     <span
                       className={[
                         "flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold",
-                        esHoy ? "bg-blue-600 text-white" : "text-slate-900 dark:text-white",
+                        esHoy
+                          ? esSoloConfirmadoSinSelector
+                            ? "bg-[#ED192D] text-white"
+                            : "bg-blue-600 text-white"
+                          : "text-slate-900 dark:text-white",
                       ].join(" ")}
                     >
                       {dia.numeroDia}
                     </span>
                     {turnosDelDia.length > 0 && (
-                      <span className="rounded-full bg-cyan-500/10 px-1.5 py-0.5 text-[10px] font-bold text-cyan-600 dark:text-cyan-400">
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                          esSoloConfirmadoSinSelector
+                            ? "bg-[#ED192D]/15 text-[#ED192D]"
+                            : "bg-cyan-500/10 text-cyan-600 dark:text-cyan-400"
+                        }`}
+                      >
                         {turnosDelDia.length}
                       </span>
                     )}
@@ -1700,7 +1903,7 @@ export default function AgendaPage() {
                         </span>
                       </div>
                       <p className="text-xs text-slate-600 dark:text-zinc-400">
-                        <span className="font-medium text-cyan-600 dark:text-cyan-400">
+                        <span className={`font-medium ${acentoTextoClase}`}>
                           {turno.tipoReserva === "alojamiento"
                             ? `Del ${turno.fechaEntrada} al ${turno.fechaSalida}`
                             : `${turno.fecha} - ${turno.hora} hs`}

@@ -34,6 +34,8 @@ import {
 import Button from "@/components/Ui/Button";
 import Badge from "@/components/Ui/Badge";
 
+const EMPRESA_EDDU_ID = "GDZmf3NX15fIDLfEidZl";
+
 type ChatData = {
   estado?: "abierta" | "cerrada";
   atendidoPor?: "ia" | "humano";
@@ -60,6 +62,13 @@ type EventoPaginaData = {
 
 type OrderData = {
   total?: number;
+  createdAt?: Timestamp;
+};
+
+type AppointmentEdduData = {
+  fecha?: string;
+  servicio?: string;
+  estado?: string;
   createdAt?: Timestamp;
 };
 
@@ -92,6 +101,10 @@ type EstadisticasCalculadas = {
   tasaContactoPagina: number;
   tasaReservaPagina: number;
 
+  turnosAgendaTotal: number;
+  turnosAgendaHoy: number;
+  servicioMasPedido: string;
+
   pedidosTotales: number;
   ingresosTotales: number;
 
@@ -115,6 +128,10 @@ const ESTADISTICAS_INICIALES: EstadisticasCalculadas = {
   clicsWhatsApp: 0,
   tasaContactoPagina: 0,
   tasaReservaPagina: 0,
+
+  turnosAgendaTotal: 0,
+  turnosAgendaHoy: 0,
+  servicioMasPedido: "Sin datos",
 
   pedidosTotales: 0,
   ingresosTotales: 0,
@@ -246,9 +263,11 @@ export default function EstadisticasPage() {
     ? parametroEmpresa[0]
     : (parametroEmpresa as string | undefined);
 
+  const esBarberiaEddu = empresaId === EMPRESA_EDDU_ID;
+
   const [cargando, setCargando] = useState(true);
 
-  const [puedeVerBasicas, setPuedeVerBasicas] = useState(true);
+  const [, setPuedeVerBasicas] = useState(true);
   const [puedeVerAvanzadas, setPuedeVerAvanzadas] = useState(false);
   const [puedeVerIA, setPuedeVerIA] = useState(false);
   const [puedeVerProductos, setPuedeVerProductos] = useState(false);
@@ -310,7 +329,22 @@ export default function EstadisticasPage() {
           console.warn("Conversations bloqueadas o no disponibles.", err);
         }
 
+        let turnosEddu: AppointmentEdduData[] = [];
+        if (esBarberiaEddu) {
+          try {
+            const turnosSnapshot = await getDocs(
+              collection(db, "companies", empresaId!, "appointments"),
+            );
+            turnosEddu = turnosSnapshot.docs.map(
+              (d) => d.data() as AppointmentEdduData,
+            );
+          } catch (err) {
+            console.warn("Appointments no disponibles para Eddu Barber.", err);
+          }
+        }
+
         const hoy = obtenerInicioDelDia(new Date());
+        const hoyClave = claveFecha(hoy);
 
         const actividadPagina: ActividadDia[] = Array.from(
           { length: 7 },
@@ -365,6 +399,47 @@ export default function EstadisticasPage() {
           if (evento.tipo === "lead_submit") itemDia.contactos += 1;
           if (evento.tipo === "appointment_created") itemDia.reservas += 1;
         });
+
+        let turnosAgendaTotal = 0;
+        let turnosAgendaHoy = 0;
+        let servicioMasPedido = "Sin datos";
+
+        if (esBarberiaEddu) {
+          turnosAgendaTotal = turnosEddu.length;
+          const conteoServicios = new Map<string, number>();
+
+          turnosEddu.forEach((turno) => {
+            if (turno.fecha === hoyClave) {
+              turnosAgendaHoy += 1;
+            }
+
+            const nombreServicio = turno.servicio?.trim();
+            if (nombreServicio) {
+              conteoServicios.set(
+                nombreServicio,
+                (conteoServicios.get(nombreServicio) || 0) + 1,
+              );
+            }
+
+            const fechaCreacion = turno.createdAt?.toDate();
+            if (fechaCreacion) {
+              const itemDia = actividadPagina.find(
+                (item) => item.fechaClave === claveFecha(fechaCreacion),
+              );
+              if (itemDia) {
+                itemDia.reservas += 1;
+              }
+            }
+          });
+
+          let mayorCantidad = 0;
+          conteoServicios.forEach((cantidad, nombre) => {
+            if (cantidad > mayorCantidad) {
+              mayorCantidad = cantidad;
+              servicioMasPedido = nombre;
+            }
+          });
+        }
 
         let pedidosTotales = 0;
         let ingresosTotales = 0;
@@ -428,7 +503,7 @@ export default function EstadisticasPage() {
                 collection(db, "companies", empresaId!, "conversations", chatDocumento.id, "messages"),
               );
               mensajes = mensajesSnapshot.docs.map((d) => d.data() as MensajeData);
-            } catch (err) {}
+            } catch {}
 
             return {
               tiempoRespuesta: obtenerTiempoPrimeraRespuesta(mensajes),
@@ -447,11 +522,17 @@ export default function EstadisticasPage() {
 
         if (!activo) return;
 
-        const embudoBase: EmbudoPagina[] = [
-          { etapa: "Visitas", cantidad: visitasPagina },
-          { etapa: "Contactos", cantidad: contactosPagina },
-          { etapa: "Pedidos", cantidad: pedidosTotales },
-        ];
+        const embudoBase: EmbudoPagina[] = esBarberiaEddu
+          ? [
+              { etapa: "Visitas", cantidad: visitasPagina },
+              { etapa: "WhatsApp", cantidad: clicsWhatsApp },
+              { etapa: "Turnos", cantidad: turnosAgendaTotal },
+            ]
+          : [
+              { etapa: "Visitas", cantidad: visitasPagina },
+              { etapa: "Contactos", cantidad: contactosPagina },
+              { etapa: "Pedidos", cantidad: pedidosTotales },
+            ];
 
         setEstadisticas({
           visitasPagina,
@@ -461,6 +542,9 @@ export default function EstadisticasPage() {
           clicsWhatsApp,
           tasaContactoPagina,
           tasaReservaPagina,
+          turnosAgendaTotal,
+          turnosAgendaHoy,
+          servicioMasPedido,
           pedidosTotales,
           ingresosTotales,
           totalConsultas: chatsDocs.length,
@@ -487,7 +571,7 @@ export default function EstadisticasPage() {
     return () => {
       activo = false;
     };
-  }, [empresaId]);
+  }, [empresaId, esBarberiaEddu]);
 
   const porcentajeIA = useMemo(() => {
     if (estadisticas.totalConsultas === 0) return 0;
@@ -499,12 +583,19 @@ export default function EstadisticasPage() {
     return (estadisticas.atendidasHumano / estadisticas.totalConsultas) * 100;
   }, [estadisticas.atendidasHumano, estadisticas.totalConsultas]);
 
+  const colorAccionGrafico = esBarberiaEddu ? "#ED192D" : "#10b981";
+  const colorBarraEmbudo = esBarberiaEddu ? "#ED192D" : "#3b82f6";
+
   if (cargando) {
     return (
       <main className="min-h-screen bg-background px-3 py-3 text-foreground transition-colors sm:px-6 sm:py-4">
         <div className="mx-auto max-w-[1500px]">
           <div className="rounded-lg border border-slate-200 bg-white p-4 text-center shadow-sm dark:border-zinc-800 dark:bg-zinc-900 sm:rounded-xl sm:p-6">
-            <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-slate-300 border-t-blue-600 dark:border-zinc-700 dark:border-t-blue-500" />
+            <div
+              className={`mx-auto h-8 w-8 animate-spin rounded-full border-2 border-slate-300 dark:border-zinc-700 ${
+                esBarberiaEddu ? "border-t-[#ED192D]" : "border-t-blue-600 dark:border-t-blue-500"
+              }`}
+            />
             <p className="mt-2 text-xs text-slate-600 dark:text-zinc-400 sm:mt-4 sm:text-sm">
               Calculando estadísticas...
             </p>
@@ -518,14 +609,24 @@ export default function EstadisticasPage() {
     <main className="min-h-screen bg-background px-3 py-3 text-foreground transition-colors sm:px-6 sm:py-4">
       <div className="mx-auto max-w-[1500px]">
         <div className="mb-4 sm:mb-6">
-          <p className="text-[10px] font-medium text-blue-600 dark:text-blue-400 sm:text-xs">
-            Rendimiento de tu negocio
+          <p
+            className={`text-[10px] font-medium sm:text-xs ${
+              esBarberiaEddu ? "text-[#ED192D]" : "text-blue-600 dark:text-blue-400"
+            }`}
+          >
+            {esBarberiaEddu ? "Eddu Barber Studio" : "Rendimiento de tu negocio"}
           </p>
           <h1 className="mt-0.5 text-xl font-bold text-slate-950 dark:text-white sm:mt-1 sm:text-3xl">
-            Estadísticas
+            {esBarberiaEddu ? "Estadísticas · Eddu Barber" : "Estadísticas"}
           </h1>
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5 sm:mt-2 sm:gap-2">
-            <span className="rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[9px] font-semibold text-blue-700 dark:border-blue-500/20 dark:bg-blue-500/10 dark:text-blue-300 sm:px-2.5 sm:text-[10px]">
+            <span
+              className={`rounded-full border px-2 py-0.5 text-[9px] font-semibold sm:px-2.5 sm:text-[10px] ${
+                esBarberiaEddu
+                  ? "border-[#ED192D]/35 bg-[#ED192D]/15 text-[#ED192D]"
+                  : "border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-500/20 dark:bg-blue-500/10 dark:text-blue-300"
+              }`}
+            >
               {puedeVerAvanzadas ? "Métricas avanzadas activas" : "Métricas básicas"}
             </span>
             {nombrePlan && (
@@ -535,7 +636,9 @@ export default function EstadisticasPage() {
             )}
           </div>
           <p className="mt-2 max-w-2xl text-[10px] leading-4 text-slate-600 dark:text-zinc-400 sm:mt-3 sm:text-sm sm:leading-6">
-            {puedeVerAvanzadas
+            {esBarberiaEddu
+              ? "Revisá las visitas a la página, clics de consulta y actividad de turnos en la barbería."
+              : puedeVerAvanzadas
               ? "Analizá el rendimiento de tu página, ventas online y la actividad de tus clientes."
               : "Revisá las visitas a tu página, consultas y contactos generados."}
           </p>
@@ -565,8 +668,27 @@ export default function EstadisticasPage() {
           />
         </section>
 
-        {/* MÓDULO E-COMMERCE */}
-        {puedeVerProductos ? (
+        {/* MÓDULO E-COMMERCE / TURNOS */}
+        {esBarberiaEddu ? (
+          <section className="mt-3 grid grid-cols-2 gap-2 sm:mt-4 sm:gap-3 lg:grid-cols-3">
+            <StatCardDestacada
+              titulo="Turnos en agenda"
+              valor={estadisticas.turnosAgendaTotal}
+              descripcion="Registrados en el sistema"
+              variante="eddu"
+            />
+            <StatCardCompacta
+              titulo="Turnos de hoy"
+              valor={estadisticas.turnosAgendaHoy}
+              descripcion="Programados para la fecha actual"
+            />
+            <StatCardCompacta
+              titulo="Servicio más pedido"
+              valor={estadisticas.servicioMasPedido}
+              descripcion="Mayor frecuencia en turnos"
+            />
+          </section>
+        ) : puedeVerProductos ? (
           <section className="mt-3 grid grid-cols-2 gap-2 sm:mt-4 sm:gap-3 lg:grid-cols-4">
             <StatCardDestacada
               titulo="Ingresos estimados"
@@ -634,7 +756,9 @@ export default function EstadisticasPage() {
                   Rendimiento de los últimos 7 días
                 </h2>
                 <p className="mt-0.5 text-[10px] leading-4 text-slate-500 dark:text-zinc-500 sm:mt-1 sm:text-xs sm:leading-5">
-                  Evolución de tráfico, contactos y pedidos.
+                  {esBarberiaEddu
+                    ? "Evolución de visitas, contactos y turnos registrados."
+                    : "Evolución de tráfico, contactos y pedidos."}
                 </p>
               </div>
 
@@ -651,8 +775,8 @@ export default function EstadisticasPage() {
                         <stop offset="95%" stopColor="#8b5cf6" stopOpacity={0} />
                       </linearGradient>
                       <linearGradient id="colorAccion" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#10b981" stopOpacity={0.3} />
-                        <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
+                        <stop offset="5%" stopColor={colorAccionGrafico} stopOpacity={0.3} />
+                        <stop offset="95%" stopColor={colorAccionGrafico} stopOpacity={0} />
                       </linearGradient>
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
@@ -665,7 +789,16 @@ export default function EstadisticasPage() {
                     />
                     <Area type="monotone" dataKey="visitas" name="Visitas" stroke="#3b82f6" strokeWidth={3} fillOpacity={1} fill="url(#colorVisitas)" activeDot={{ r: 6, strokeWidth: 0 }} />
                     <Area type="monotone" dataKey="contactos" name="Contactos" stroke="#8b5cf6" strokeWidth={3} fillOpacity={1} fill="url(#colorContactos)" activeDot={{ r: 6, strokeWidth: 0 }} />
-                    <Area type="monotone" dataKey="pedidos" name="Pedidos" stroke="#10b981" strokeWidth={3} fillOpacity={1} fill="url(#colorAccion)" activeDot={{ r: 6, strokeWidth: 0 }} />
+                    <Area
+                      type="monotone"
+                      dataKey={esBarberiaEddu ? "reservas" : "pedidos"}
+                      name={esBarberiaEddu ? "Turnos" : "Pedidos"}
+                      stroke={colorAccionGrafico}
+                      strokeWidth={3}
+                      fillOpacity={1}
+                      fill="url(#colorAccion)"
+                      activeDot={{ r: 6, strokeWidth: 0 }}
+                    />
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
@@ -692,7 +825,7 @@ export default function EstadisticasPage() {
                       contentStyle={{ backgroundColor: "var(--surface)", border: "1px solid var(--border)", borderRadius: "12px" }}
                       labelStyle={{ color: "var(--foreground)", fontWeight: "bold" }}
                     />
-                    <Bar dataKey="cantidad" name="Total" fill="#3b82f6" radius={[6, 6, 0, 0]} barSize={40} />
+                    <Bar dataKey="cantidad" name="Total" fill={colorBarraEmbudo} radius={[6, 6, 0, 0]} barSize={40} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -812,17 +945,53 @@ export default function EstadisticasPage() {
   );
 }
 
-function StatCardDestacada({ titulo, valor, descripcion, variante }: { titulo: string; valor: string | number; descripcion: string; variante: "primario" | "exito" }) {
+function StatCardDestacada({
+  titulo,
+  valor,
+  descripcion,
+  variante,
+}: {
+  titulo: string;
+  valor: string | number;
+  descripcion: string;
+  variante: "primario" | "exito" | "eddu";
+}) {
+  const esEddu = variante === "eddu";
   const isExito = variante === "exito";
+
+  const contenedorClase = esEddu
+    ? "border-[#ED192D]/35 bg-[#ED192D]/10"
+    : isExito
+    ? "border-emerald-200 bg-emerald-50 dark:border-emerald-500/20 dark:bg-emerald-500/10"
+    : "border-blue-200 bg-blue-50 dark:border-blue-500/20 dark:bg-blue-500/10";
+
+  const tituloClase = esEddu
+    ? "text-[#ED192D]"
+    : isExito
+    ? "text-emerald-700 dark:text-emerald-400"
+    : "text-blue-700 dark:text-blue-400";
+
+  const valorClase = esEddu
+    ? "text-white"
+    : isExito
+    ? "text-emerald-900 dark:text-emerald-300"
+    : "text-blue-900 dark:text-blue-300";
+
+  const descClase = esEddu
+    ? "text-zinc-400"
+    : isExito
+    ? "text-emerald-600 dark:text-emerald-500"
+    : "text-blue-600 dark:text-blue-500";
+
   return (
-    <div className={`rounded-xl border p-4 shadow-sm sm:rounded-2xl sm:p-5 ${isExito ? "border-emerald-200 bg-emerald-50 dark:border-emerald-500/20 dark:bg-emerald-500/10" : "border-blue-200 bg-blue-50 dark:border-blue-500/20 dark:bg-blue-500/10"}`}>
-      <p className={`text-[10px] font-semibold uppercase tracking-wider sm:text-xs ${isExito ? "text-emerald-700 dark:text-emerald-400" : "text-blue-700 dark:text-blue-400"}`}>
+    <div className={`rounded-xl border p-4 shadow-sm sm:rounded-2xl sm:p-5 ${contenedorClase}`}>
+      <p className={`text-[10px] font-semibold uppercase tracking-wider sm:text-xs ${tituloClase}`}>
         {titulo}
       </p>
-      <p className={`mt-1.5 text-2xl font-black sm:mt-2 sm:text-3xl ${isExito ? "text-emerald-900 dark:text-emerald-300" : "text-blue-900 dark:text-blue-300"}`}>
+      <p className={`mt-1.5 text-2xl font-black sm:mt-2 sm:text-3xl ${valorClase}`}>
         {valor}
       </p>
-      <p className={`mt-1 text-[9px] sm:mt-2 sm:text-xs ${isExito ? "text-emerald-600 dark:text-emerald-500" : "text-blue-600 dark:text-blue-500"}`}>
+      <p className={`mt-1 text-[9px] sm:mt-2 sm:text-xs ${descClase}`}>
         {descripcion}
       </p>
     </div>

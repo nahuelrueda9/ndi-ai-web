@@ -6,23 +6,29 @@ import {
   CircleAlert,
   MessageCircle,
   Sparkles,
+  Trash2,
   UserRound,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   collection,
   doc,
+  getDocs,
   onSnapshot,
   orderBy,
   query,
   serverTimestamp,
   Timestamp,
   updateDoc,
+  where,
   writeBatch,
 } from "firebase/firestore";
 import { useParams, useRouter } from "next/navigation";
 
 import { db } from "@/lib/firebase";
+
+const EMPRESA_EDDU_ID = "GDZmf3NX15fIDLfEidZl";
+const DIAS_ANTIGUEDAD_LIMPIEZA = 7;
 
 type TipoNotificacion =
   | "mensaje"
@@ -54,10 +60,15 @@ export default function NotificacionesPage() {
     ? parametroEmpresa[0]
     : (parametroEmpresa as string | undefined);
 
+  const esEdduBarber = empresaId === EMPRESA_EDDU_ID;
+  const limpiezaEjecutadaRef = useRef<string | null>(null);
+
   const [notificaciones, setNotificaciones] = useState<Notificacion[]>([]);
   const [cargando, setCargando] = useState(true);
   const [procesando, setProcesando] = useState(false);
+  const [eliminandoTodas, setEliminandoTodas] = useState(false);
   const [error, setError] = useState("");
+  const [mensaje, setMensaje] = useState("");
 
   useEffect(() => {
     if (!empresaId) {
@@ -101,6 +112,46 @@ export default function NotificacionesPage() {
 
     return () => cancelar();
   }, [empresaId]);
+
+  // Limpieza automática de notificaciones viejas solo para Eddu Barber
+  useEffect(() => {
+    if (!empresaId || !esEdduBarber) return;
+    if (limpiezaEjecutadaRef.current === empresaId) return;
+    limpiezaEjecutadaRef.current = empresaId;
+
+    async function eliminarNotificacionesViejasEddu() {
+      if (!empresaId) return;
+
+      try {
+        const limiteFecha = new Date(
+          Date.now() - DIAS_ANTIGUEDAD_LIMPIEZA * 24 * 60 * 60 * 1000
+        );
+        const limiteTimestamp = Timestamp.fromDate(limiteFecha);
+
+        const viejasQuery = query(
+          collection(db, "companies", empresaId, "notifications"),
+          where("createdAt", "<", limiteTimestamp)
+        );
+
+        const snapshot = await getDocs(viejasQuery);
+        if (snapshot.empty) return;
+
+        const batch = writeBatch(db);
+        snapshot.docs.forEach((documento) => {
+          batch.delete(documento.ref);
+        });
+
+        await batch.commit();
+      } catch (firebaseError) {
+        console.error(
+          "Error al limpiar notificaciones viejas:",
+          firebaseError
+        );
+      }
+    }
+
+    void eliminarNotificacionesViejasEddu();
+  }, [empresaId, esEdduBarber]);
 
   const noLeidas = useMemo(
     () =>
@@ -146,12 +197,13 @@ export default function NotificacionesPage() {
   }
 
   async function marcarTodasComoLeidas() {
-    if (!empresaId || noLeidas === 0 || procesando) {
+    if (!empresaId || noLeidas === 0 || procesando || eliminandoTodas) {
       return;
     }
 
     setProcesando(true);
     setError("");
+    setMensaje("");
 
     try {
       const batch = writeBatch(db);
@@ -189,6 +241,40 @@ export default function NotificacionesPage() {
     }
   }
 
+  async function eliminarTodasLasNotificaciones() {
+    if (!empresaId || !esEdduBarber || notificaciones.length === 0 || eliminandoTodas || procesando) {
+      return;
+    }
+
+    setEliminandoTodas(true);
+    setError("");
+    setMensaje("");
+
+    try {
+      const notifRef = collection(db, "companies", empresaId, "notifications");
+      const snapshot = await getDocs(notifRef);
+
+      if (!snapshot.empty) {
+        const batch = writeBatch(db);
+        snapshot.docs.forEach((documento) => {
+          batch.delete(documento.ref);
+        });
+        await batch.commit();
+      }
+
+      setMensaje("Notificaciones eliminadas correctamente.");
+    } catch (firebaseError) {
+      console.error(
+        "Error al eliminar notificaciones:",
+        firebaseError
+      );
+
+      setError("No se pudieron eliminar las notificaciones.");
+    } finally {
+      setEliminandoTodas(false);
+    }
+  }
+
   function abrirNotificacion(
     notificacion: Notificacion
   ) {
@@ -220,7 +306,7 @@ export default function NotificacionesPage() {
 
   return (
     <main className="mx-auto max-w-7xl p-3 text-white sm:p-6">
-      <div className="flex items-center justify-between gap-2 sm:gap-5 sm:flex-row sm:items-center">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-5">
         <div className="flex items-center gap-2 sm:gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-500/10 sm:h-12 sm:w-12 sm:rounded-2xl">
             <Bell className="h-4 w-4 text-blue-400 sm:h-6 sm:w-6" />
@@ -237,18 +323,35 @@ export default function NotificacionesPage() {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={marcarTodasComoLeidas}
-          disabled={noLeidas === 0 || procesando}
-          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-zinc-700 px-2.5 py-2 text-[9px] font-semibold text-zinc-300 transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50 sm:gap-2 sm:rounded-xl sm:px-4 sm:py-3 sm:text-sm"
-        >
-          <CheckCheck className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={marcarTodasComoLeidas}
+            disabled={noLeidas === 0 || procesando || eliminandoTodas}
+            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-zinc-700 px-2.5 py-2 text-[9px] font-semibold text-zinc-300 transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50 sm:gap-2 sm:rounded-xl sm:px-4 sm:py-3 sm:text-sm"
+          >
+            <CheckCheck className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
 
-          {procesando
-            ? "Actualizando..."
-            : "Marcar todas como leídas"}
-        </button>
+            {procesando
+              ? "Actualizando..."
+              : "Marcar todas como leídas"}
+          </button>
+
+          {esEdduBarber && (
+            <button
+              type="button"
+              onClick={eliminarTodasLasNotificaciones}
+              disabled={notificaciones.length === 0 || eliminandoTodas || procesando}
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-2 text-[9px] font-semibold text-red-300 transition hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-50 sm:gap-2 sm:rounded-xl sm:px-4 sm:py-3 sm:text-sm"
+            >
+              <Trash2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+
+              {eliminandoTodas
+                ? "Eliminando..."
+                : "Eliminar notificaciones"}
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="mt-3 grid grid-cols-3 gap-2 sm:mt-8 sm:gap-4 sm:grid-cols-3">
@@ -267,6 +370,12 @@ export default function NotificacionesPage() {
           valor={notificaciones.length - noLeidas}
         />
       </div>
+
+      {mensaje && (
+        <div className="mt-3 rounded-lg border border-emerald-500/20 bg-emerald-500/10 p-3 text-xs text-emerald-300 sm:mt-6 sm:rounded-2xl sm:p-4 sm:text-sm">
+          {mensaje}
+        </div>
+      )}
 
       {error && (
         <div className="mt-3 rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-xs text-red-300 sm:mt-6 sm:rounded-2xl sm:p-4 sm:text-sm">

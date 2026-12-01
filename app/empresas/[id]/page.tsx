@@ -164,7 +164,14 @@ export default function ConfigurarAgentePage() {
     ? params.id[0]
     : (params.id as string);
 
-  const { permission, loading: cargandoPush, suscribirNotificaciones } = usePushNotifications(empresaId);
+  const {
+    permission,
+    loading: cargandoPush,
+    desvinculando,
+    estaVinculado,
+    suscribirNotificaciones,
+    desvincularNotificaciones,
+  } = usePushNotifications(empresaId);
 
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
@@ -341,7 +348,6 @@ export default function ConfigurarAgentePage() {
         if (Array.isArray(empresa.paginaPublica?.multimediaHero)) {
           setMultimediaHero(empresa.paginaPublica!.multimediaHero!.slice(0, 8));
         } else {
-          // Migración suave: Si tenía portadas antiguas, las convierte a la lista multimedial
           const antiguasPortadas = [
             empresa.paginaPublica?.portadaUrl,
             empresa.paginaPublica?.portadaUrl2,
@@ -720,7 +726,6 @@ export default function ConfigurarAgentePage() {
       const slugConfirmado = slugData.slug || slugLimpio;
       const empresaReferencia = doc(db, "companies", empresaId);
 
-      // Mapear compatibilidad con versiones anteriores si existe la primera portada
       const primeraPortada = multimediaHero.find((m) => m.tipo === "imagen")?.url || "";
 
       const datosActualizar = {
@@ -746,7 +751,6 @@ export default function ConfigurarAgentePage() {
         "paginaPublica.logoUrl": paginaLogoUrl,
         "paginaPublica.logoOscuroUrl": paginaLogoOscuroUrl,
 
-        // GUARDADO DE LAS 8 RANURAS MULTIMEDIALES (FOTOS Y VIDEOS)
         "paginaPublica.multimediaHero": multimediaHero.slice(0, 8),
         "paginaPublica.portadaUrl": primeraPortada,
 
@@ -893,37 +897,56 @@ export default function ConfigurarAgentePage() {
       <OnboardingCard empresaId={empresaId} />
 
       {/* TARJETA DE VINCULACIÓN DE ALERTAS AL CELULAR */}
-      <Card className="mb-4 overflow-hidden border-blue-500/30 bg-blue-500/5 p-4 sm:mb-6 sm:p-6 lg:hidden">
+      <Card className="mb-4 overflow-hidden border-blue-500/30 bg-blue-500/5 p-4 sm:mb-6 sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3.5">
             <div className="rounded-xl bg-blue-600 p-2.5 text-white shadow-sm sm:p-3">
               <Bell className="h-5 w-5 sm:h-6 sm:w-6" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-sm font-bold text-slate-950 dark:text-white sm:text-base">
                   Alertas Push en el Celular
                 </h2>
-                <Badge variant={permission === "granted" ? "success" : "info"}>
-                  {permission === "granted" ? "Permitido" : "Pendiente"}
+                <Badge variant={estaVinculado ? "success" : permission === "granted" ? "info" : "warning"}>
+                  {estaVinculado
+                    ? "Este celular está vinculado"
+                    : permission === "granted"
+                      ? "Permitido (sin vincular)"
+                      : "Pendiente"}
                 </Badge>
               </div>
               <p className="mt-1 max-w-xl text-xs leading-5 text-slate-600 dark:text-zinc-400">
-                Vinculá este dispositivo para que el teléfono te suene y vibre automáticamente con cada reserva, pedido o turno entrante.
+                {estaVinculado
+                  ? "Este dispositivo ya está vinculado para recibir alertas cuando entren turnos o reservas."
+                  : "Vinculá este dispositivo para que el teléfono te suene y vibre automáticamente con cada reserva, pedido o turno entrante."}
               </p>
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2.5">
-            <Button
-              type="button"
-              onClick={suscribirNotificaciones}
-              disabled={cargandoPush}
-              className="inline-flex w-full items-center justify-center gap-2 sm:w-auto"
-            >
-              <Smartphone className="h-4 w-4" />
-              {cargandoPush ? "Vinculando..." : "Vincular este celular"}
-            </Button>
+          <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+            {estaVinculado ? (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => void desvincularNotificaciones()}
+                disabled={desvinculando}
+                className="inline-flex w-full items-center justify-center gap-2 sm:w-auto"
+              >
+                <Trash2 className="h-4 w-4" />
+                {desvinculando ? "Desvinculando..." : "Desvincular"}
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                onClick={() => void suscribirNotificaciones()}
+                disabled={cargandoPush}
+                className="inline-flex w-full items-center justify-center gap-2 sm:w-auto"
+              >
+                <Smartphone className="h-4 w-4" />
+                {cargandoPush ? "Vinculando..." : "Vincular este celular"}
+              </Button>
+            )}
           </div>
         </div>
       </Card>
@@ -1150,7 +1173,7 @@ export default function ConfigurarAgentePage() {
                 </div>
               </div>
 
-              {/* NUEVA SECCIÓN: 8 SLOTS MULTIMEDIALES (FOTOS Y VIDEOS) */}
+              {/* 8 SLOTS MULTIMEDIALES */}
               <div className="md:col-span-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-zinc-800 dark:bg-zinc-950/60 sm:p-5">
                 <div className="mb-3 flex items-center justify-between">
                   <div>

@@ -12,7 +12,6 @@ import Image from "next/image";
 import { useParams } from "next/navigation";
 import {
   Bell,
-  Building2,
   CheckCheck,
   ChevronDown,
   CircleAlert,
@@ -23,6 +22,7 @@ import {
   Moon,
   Sparkles,
   Sun,
+  Trash2,
   UserRound,
   X,
 } from "lucide-react";
@@ -36,6 +36,7 @@ import {
   collectionGroup,
   doc,
   getDoc,
+  getDocs,
   onSnapshot,
   orderBy,
   query,
@@ -48,6 +49,9 @@ import {
 
 import { useTheme } from "@/components/theme/ThemeProvider";
 import { auth, db } from "@/lib/firebase";
+
+const EMPRESA_EDDU_ID = "GDZmf3NX15fIDLfEidZl";
+const DIAS_ANTIGUEDAD_LIMPIEZA = 7;
 
 type RolEmpresa =
   | "propietario"
@@ -147,12 +151,15 @@ export default function Header() {
     ? parametroEmpresa[0]
     : (parametroEmpresa as string | undefined);
 
+  const esEdduActual = empresaActualId === EMPRESA_EDDU_ID;
+
   const [user, setUser] = useState<User | null>(null);
   const [empresas, setEmpresas] = useState<Empresa[]>([]);
   const [notificaciones, setNotificaciones] = useState<Notificacion[]>([]);
   const [menuAbierto, setMenuAbierto] = useState(false);
   const [perfilAbierto, setPerfilAbierto] = useState(false);
   const [procesando, setProcesando] = useState(false);
+  const [eliminando, setEliminando] = useState(false);
   const [toast, setToast] = useState<ToastNotification | null>(null);
 
   const empresasPropiasRef = useRef<Record<string, Empresa>>({});
@@ -161,6 +168,7 @@ export default function Header() {
   const unsubscribesRef = useRef<Record<string, () => void>>({});
   const empresasInicializadasRef = useRef<Set<string>>(new Set());
   const notificacionesConocidasRef = useRef<Set<string>>(new Set());
+  const limpiezaViejasEjecutadaRef = useRef<string | null>(null);
   const toastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -185,19 +193,28 @@ export default function Header() {
     let numeroCargaMembresias = 0;
 
     function combinarNotificaciones() {
-      const todas = Object.values(notificacionesPorEmpresaRef.current).flat();
+      const entradas = Object.entries(notificacionesPorEmpresaRef.current);
+      const filtradas = empresaActualId
+        ? entradas
+            .filter(([idEmpresa]) => idEmpresa === empresaActualId)
+            .flatMap(([, items]) => items)
+        : entradas.flatMap(([, items]) => items);
 
-      todas.sort((a, b) => {
+      filtradas.sort((a, b) => {
         const fechaA = a.createdAt?.toMillis() || a.updatedAt?.toMillis() || 0;
         const fechaB = b.createdAt?.toMillis() || b.updatedAt?.toMillis() || 0;
         return fechaB - fechaA;
       });
 
-      setNotificaciones(todas);
+      setNotificaciones(filtradas);
     }
 
     function actualizarSuscripciones(listaEmpresas: Empresa[]) {
-      const idsActuales = new Set(listaEmpresas.map((empresa) => empresa.id));
+      const empresasObjetivo = empresaActualId
+        ? listaEmpresas.filter((empresa) => empresa.id === empresaActualId)
+        : listaEmpresas;
+
+      const idsActuales = new Set(empresasObjetivo.map((empresa) => empresa.id));
 
       Object.entries(unsubscribesRef.current).forEach(([empresaId, unsubscribe]) => {
         if (idsActuales.has(empresaId)) {
@@ -210,7 +227,7 @@ export default function Header() {
         empresasInicializadasRef.current.delete(empresaId);
       });
 
-      listaEmpresas.forEach((empresa) => {
+      empresasObjetivo.forEach((empresa) => {
         if (unsubscribesRef.current[empresa.id]) {
           return;
         }
@@ -283,9 +300,8 @@ export default function Header() {
         );
       });
 
-      if (listaEmpresas.length === 0) {
+      if (empresasObjetivo.length === 0) {
         setNotificaciones([]);
-        notificacionesPorEmpresaRef.current = {};
       } else {
         combinarNotificaciones();
       }
@@ -405,7 +421,36 @@ export default function Header() {
       empresasPropiasRef.current = {};
       empresasCompartidasRef.current = {};
     };
-  }, [user]);
+  }, [user, empresaActualId]);
+
+  // Limpieza automática de notificaciones viejas (> 7 días) solo para Eddu Barber
+  useEffect(() => {
+    if (!user || !esEdduActual) return;
+    if (limpiezaViejasEjecutadaRef.current === EMPRESA_EDDU_ID) return;
+    limpiezaViejasEjecutadaRef.current = EMPRESA_EDDU_ID;
+
+    async function bo() {
+      try {
+        const limite = Timestamp.fromDate(
+          new Date(Date.now() - DIAS_ANTIGUEDAD_LIMPIEZA * 24 * 60 * 60 * 1000)
+        );
+        const viejasQuery = query(
+          collection(db, "companies", EMPRESA_EDDU_ID, "notifications"),
+          where("createdAt", "<", limite)
+        );
+        const snapshot = await getDocs(viejasQuery);
+        if (snapshot.empty) return;
+
+        const batch = writeBatch(db);
+        snapshot.docs.forEach((d) => batch.delete(d.ref));
+        await batch.commit();
+      } catch (err) {
+        console.error("Error al eliminar notificaciones viejas:", err);
+      }
+    }
+
+    void bo();
+  }, [user, esEdduActual]);
 
   useEffect(() => {
     return () => {
@@ -563,7 +608,7 @@ export default function Header() {
   }
 
   async function marcarTodoComoLeido() {
-    if (notificacionesNoLeidas.length === 0 || procesando) {
+    if (notificacionesNoLeidas.length === 0 || procesando || eliminando) {
       return;
     }
 
@@ -601,6 +646,29 @@ export default function Header() {
       console.error("No se pudieron marcar las notificaciones:", error);
     } finally {
       setProcesando(false);
+    }
+  }
+
+  async function eliminarNotificacionesEddu() {
+    if (!esEdduActual || notificaciones.length === 0 || eliminando || procesando) {
+      return;
+    }
+
+    setEliminando(true);
+
+    try {
+      const notifRef = collection(db, "companies", EMPRESA_EDDU_ID, "notifications");
+      const snapshot = await getDocs(notifRef);
+
+      if (!snapshot.empty) {
+        const batch = writeBatch(db);
+        snapshot.docs.forEach((documento) => batch.delete(documento.ref));
+        await batch.commit();
+      }
+    } catch (error) {
+      console.error("No se pudieron eliminar las notificaciones:", error);
+    } finally {
+      setEliminando(false);
     }
   }
 
@@ -670,7 +738,6 @@ export default function Header() {
     <>
       <header className="sticky top-0 z-40 border-b border-zinc-200/80 bg-white/80 px-4 backdrop-blur-xl dark:border-zinc-800/80 dark:bg-zinc-950/80 sm:px-6 lg:px-10 xl:px-12 2xl:px-16">
         <div className="flex h-[72px] w-full items-center justify-between gap-4">
-          {/* LOGO E IDENTIDAD ALINEADO QUE REDIRIGE AL PANEL DE EMPRESAS */}
           <div className="flex min-w-0 items-center gap-3">
             <Link
               href="/empresas"
@@ -689,8 +756,14 @@ export default function Header() {
 
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <p className="text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
-                    NDI AI
+                  <p
+                    className={`text-xs font-bold uppercase tracking-wider ${
+                      esEdduActual
+                        ? "text-[#ED192D]"
+                        : "text-blue-600 dark:text-blue-400"
+                    }`}
+                  >
+                    {esEdduActual ? "Eddu Barber · NDI AI" : "NDI AI"}
                   </p>
                   <span className="hidden rounded-full border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 sm:inline-flex">
                     Workspace
@@ -710,7 +783,6 @@ export default function Header() {
             </Link>
           </div>
 
-          {/* ACCIONES DEL HEADER */}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             {/* TEMA */}
             <div className="relative">
@@ -807,7 +879,11 @@ export default function Header() {
                 <Bell className="h-[18px] w-[18px]" />
 
                 {notificacionesNoLeidas.length > 0 && (
-                  <span className="absolute -right-1.5 -top-1.5 flex min-h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white ring-2 ring-white dark:ring-zinc-950">
+                  <span
+                    className={`absolute -right-1.5 -top-1.5 flex min-h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-bold text-white ring-2 ring-white dark:ring-zinc-950 ${
+                      esEdduActual ? "bg-[#ED192D]" : "bg-red-500"
+                    }`}
+                  >
                     {notificacionesNoLeidas.length > 99
                       ? "99+"
                       : notificacionesNoLeidas.length}
@@ -825,7 +901,7 @@ export default function Header() {
                   />
 
                   <div className="fixed left-3 right-3 top-[84px] z-50 max-h-[calc(100dvh-100px)] overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl shadow-black/10 dark:border-zinc-800 dark:bg-zinc-950 dark:shadow-black/50 sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:mt-3 sm:w-[min(92vw,390px)] sm:max-h-none">
-                    <div className="flex items-center justify-between border-b border-zinc-200 px-4 py-4 dark:border-zinc-800">
+                    <div className="flex items-center justify-between gap-2 border-b border-zinc-200 px-4 py-4 dark:border-zinc-800">
                       <div>
                         <p className="font-semibold text-zinc-950 dark:text-white">
                           Notificaciones
@@ -838,17 +914,31 @@ export default function Header() {
                         </p>
                       </div>
 
-                      {notificacionesNoLeidas.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => void marcarTodoComoLeido()}
-                          disabled={procesando}
-                          className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium text-blue-500 transition hover:bg-blue-500/10 disabled:cursor-not-allowed disabled:opacity-50 dark:text-blue-400"
-                        >
-                          <CheckCheck className="h-4 w-4" />
-                          {procesando ? "Actualizando..." : "Marcar leídas"}
-                        </button>
-                      )}
+                      <div className="flex items-center gap-1">
+                        {notificacionesNoLeidas.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => void marcarTodoComoLeido()}
+                            disabled={procesando || eliminando}
+                            className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-blue-500 transition hover:bg-blue-500/10 disabled:cursor-not-allowed disabled:opacity-50 dark:text-blue-400"
+                          >
+                            <CheckCheck className="h-3.5 w-3.5" />
+                            {procesando ? "..." : "Leídas"}
+                          </button>
+                        )}
+
+                        {esEdduActual && notificaciones.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => void eliminarNotificacionesEddu()}
+                            disabled={eliminando || procesando}
+                            className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold text-[#ED192D] transition hover:bg-[#ED192D]/15 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            {eliminando ? "..." : "Eliminar"}
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     {notificacionesRecientes.length === 0 ? (
@@ -884,7 +974,11 @@ export default function Header() {
                                   </p>
 
                                   {!notificacion.leida && (
-                                    <span className="h-2 w-2 shrink-0 rounded-full bg-red-500" />
+                                    <span
+                                      className={`h-2 w-2 shrink-0 rounded-full ${
+                                        esEdduActual ? "bg-[#ED192D]" : "bg-red-500"
+                                      }`}
+                                    />
                                   )}
                                 </div>
 
@@ -927,7 +1021,6 @@ export default function Header() {
               )}
             </div>
 
-            {/* BOTÓN MENÚ MÓVIL (Solo visible si estás dentro de una empresa) */}
             {Boolean(empresaActualId) && (
               <button
                 type="button"
@@ -947,7 +1040,6 @@ export default function Header() {
               </button>
             )}
 
-            {/* PERFIL */}
             <div className="relative ml-0 md:ml-1">
               <button
                 type="button"
@@ -1006,7 +1098,13 @@ export default function Header() {
 
                       <div className="mt-3 flex items-center justify-between gap-3 border-t border-zinc-200 pt-3 text-xs dark:border-zinc-800">
                         <span className="text-zinc-500">Rol actual</span>
-                        <span className="rounded-lg bg-blue-500/10 px-2 py-1 font-semibold text-blue-600 dark:text-blue-400">
+                        <span
+                          className={`rounded-lg px-2 py-1 font-semibold ${
+                            esEdduActual
+                              ? "bg-[#ED192D]/15 text-[#ED192D]"
+                              : "bg-blue-500/10 text-blue-600 dark:text-blue-400"
+                          }`}
+                        >
                           {etiquetaRol}
                         </span>
                       </div>
@@ -1039,7 +1137,6 @@ export default function Header() {
         </div>
       </header>
 
-      {/* TOAST FLOTANTE */}
       {toast && (
         <div className="fixed right-4 top-24 z-[70] w-[calc(100%-2rem)] max-w-sm overflow-hidden rounded-2xl border border-blue-500/30 bg-white shadow-2xl shadow-black/10 dark:bg-zinc-950 dark:shadow-black/60">
           <div className="flex gap-3 p-4">

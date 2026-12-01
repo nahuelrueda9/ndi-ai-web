@@ -1,61 +1,130 @@
-import { NextResponse } from "next/server";
-import { adminDb } from "@/lib/firebaseAdmin";
+import { NextRequest, NextResponse } from "next/server";
+import { FieldValue } from "firebase-admin/firestore";
 import { getMessaging } from "firebase-admin/messaging";
+import { adminDb } from "@/lib/firebaseAdmin";
 
-export async function POST(req: Request) {
+export const runtime = "nodejs";
+
+export async function POST(req: NextRequest) {
   try {
-    const { empresaId, titulo, mensaje, urlDestino } = await req.json();
+    const body = await req.json();
+    const {
+      empresaId,
+      titulo,
+      descripcion,
+      mensaje,
+      url,
+      turnoId,
+      servicioId,
+      fecha,
+      hora,
+      email,
+      telefono,
+    } = body;
 
-    if (!empresaId || !titulo || !mensaje) {
-      return NextResponse.json({ error: "Datos incompletos" }, { status: 400 });
-    }
+    const idReal = empresaId || "GDZmf3NX15fIDLfEidZl";
+    const textoFinal = descripcion || mensaje || "Nueva reserva registrada";
+    const tituloFinal = titulo || "💈 ¡Nueva reserva (Pago en local)!";
+    const urlFinal = url || `/empresas/${idReal}/agenda`;
 
-    const empresaDoc = await adminDb.collection("companies").doc(empresaId).get();
-    if (!empresaDoc.exists) {
-      return NextResponse.json({ error: "Empresa no encontrada" }, { status: 404 });
-    }
+    console.log(`[Notificacion API] Procesando para empresa=${idReal}`);
 
-    const tokens: string[] = empresaDoc.data()?.fcmTokens || [];
+    // 1. GUARDADO DIRECTO EN FIRESTORE (Para la campanita del Header.tsx)
+    try {
+      const notifRef = adminDb
+        .collection("companies")
+        .doc(idReal)
+        .collection("notifications")
+        .doc();
 
-    if (tokens.length === 0) {
-      return NextResponse.json({ message: "No hay dispositivos suscritos" });
-    }
-
-    const messaging = getMessaging();
-    const urlFinal = urlDestino || `/empresas/${empresaId}/pedidos`;
-
-    const response = await messaging.sendEachForMulticast({
-      tokens,
-      notification: {
-        title: titulo,
-        body: mensaje,
-      },
-      webpush: {
-        headers: {
-          Urgency: "high",
-        },
-        notification: {
-          title: titulo,
-          body: mensaje,
-          icon: "/icons/icon-192x192.png",
-          badge: "/icons/badge-72x72.png",
-          vibrate: [200, 100, 200, 100, 200],
-          requireInteraction: true,
-          tag: `alerta-${Date.now()}`,
-        },
-        fcmOptions: {
-          link: urlFinal,
-        },
-      },
-      data: {
+      await notifRef.set({
+        empresaId: idReal,
+        tipo: "sistema",
+        titulo: tituloFinal,
+        descripcion: textoFinal,
         url: urlFinal,
-      },
-    });
+        leida: false,
+        createdAt: FieldValue.serverTimestamp(),
+        metadata: {
+          origen: "pagina_publica",
+          metodoPago: "local",
+          turnoId: turnoId || "",
+          servicioId: servicioId || "",
+          fecha: fecha || "",
+          hora: hora || "",
+          email: email || "",
+          telefono: telefono || "",
+        },
+      });
 
-    return NextResponse.json({ success: true, count: response.successCount });
-  } catch (error: unknown) {
-    const err = error as Error;
-    console.error("Error enviando push:", err);
-    return NextResponse.json({ error: err.message }, { status: 500 });
+      console.log(`[Notificacion API] Documento escrito con éxito con ID: ${notifRef.id}`);
+    } catch (errDb) {
+      console.error("[Notificacion API] Error escribiendo en Firestore:", errDb);
+    }
+
+    // 2. DISPARO DE NOTIFICACIÓN PUSH (FCM)
+    try {
+      const empresaDoc = await adminDb.collection("companies").doc(idReal).get();
+      const rawTokens = empresaDoc.data()?.fcmTokens;
+      const tokens: string[] = Array.isArray(rawTokens)
+        ? rawTokens.filter((t): t is string => typeof t === "string" && t.trim().length > 0)
+        : [];
+
+      if (tokens.length > 0) {
+        const messaging = getMessaging();
+        const response = await messaging.sendEachForMulticast({
+          tokens,
+          notification: {
+            title: tituloFinal,
+            body: textoFinal,
+          },
+          webpush: {
+            headers: { Urgency: "high" },
+            notification: {
+              title: tituloFinal,
+              body: textoFinal,
+              vibrate: [200, 100, 200, 100, 200],
+              requireInteraction: true,
+              tag: `turno-${turnoId || Date.now()}`,
+            },
+            fcmOptions: { link: urlFinal },
+          },
+          data: { url: urlFinal, turnoId: turnoId || "" },
+        });
+
+        // Limpieza de tokens viejos/inválidos
+        const invalidos: string[] = [];
+        response.responses.forEach((res, idx) => {
+          if (!res.success && res.error) {
+            const code = res.error.code;
+            if (
+              code === "messaging/registration-token-not-registered" ||
+              code === "messaging/invalid-registration-token"
+            ) {
+              invalidos.push(tokens[idx]);
+            }
+          }
+        });
+
+        if (invalidos.length > 0) {
+          await adminDb.collection("companies").doc(idReal).update({
+            fcmTokens: FieldValue.arrayRemove(...invalidos),
+          });
+        }
+
+        console.log(
+          `[Notificacion API] Push resultado: ${response.successCount} enviadas, ${response.failureCount} fallidas.`
+        );
+      } else {
+        console.log(`[Notificacion API] Sin tokens FCM registrados en la empresa ${idReal}`);
+      }
+    } catch (errPush) {
+      console.error("[Notificacion API] Error enviando Push:", errPush);
+    }
+
+    return NextResponse.json({ ok: true });
+  } catch (error: any) {
+    console.error("[Notificacion API] Error inesperado:", error);
+    return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }
