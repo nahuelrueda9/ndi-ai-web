@@ -617,7 +617,7 @@ export default function EstadisticasPage() {
             {esBarberiaEddu ? "Eddu Barber Studio" : "Rendimiento de tu negocio"}
           </p>
           <h1 className="mt-0.5 text-xl font-bold text-slate-950 dark:text-white sm:mt-1 sm:text-3xl">
-            {esBarberiaEddu ? "Estadísticas · Eddu Barber" : "Estadísticas"}
+            Estadísticas
           </h1>
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5 sm:mt-2 sm:gap-2">
             <span
@@ -972,13 +972,13 @@ function StatCardDestacada({
     : "text-blue-700 dark:text-blue-400";
 
   const valorClase = esEddu
-    ? "text-white"
+    ? "text-[#ED192D]"
     : isExito
     ? "text-emerald-900 dark:text-emerald-300"
     : "text-blue-900 dark:text-blue-300";
 
   const descClase = esEddu
-    ? "text-zinc-400"
+    ? "text-zinc-600 dark:text-zinc-400"
     : isExito
     ? "text-emerald-600 dark:text-emerald-500"
     : "text-blue-600 dark:text-blue-500";

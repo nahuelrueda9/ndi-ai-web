@@ -92,6 +92,8 @@ interface Notificacion {
   chatId?: string;
   visitanteId?: string;
   url?: string;
+  fechaTurno?: string;
+  fecha?: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
@@ -104,6 +106,22 @@ interface ToastNotification {
   mensaje: string;
   url?: string;
   chatId?: string;
+  fechaTurno?: string;
+}
+
+function extraerFechaDeNotificacion(item: {
+  descripcion?: string;
+  fechaTurno?: string;
+  fecha?: string;
+}): string | null {
+  const directa = item.fechaTurno || item.fecha;
+  if (directa && /^\d{4}-\d{2}-\d{2}$/.test(directa)) {
+    return directa;
+  }
+
+  if (!item.descripcion) return null;
+  const coincidencia = item.descripcion.match(/\b(\d{4}-\d{2}-\d{2})\b/);
+  return coincidencia ? coincidencia[1] : null;
 }
 
 const NOMBRE_ROL: Record<
@@ -504,6 +522,8 @@ export default function Header() {
   function mostrarNuevaNotificacion(notificacion: Notificacion) {
     reproducirSonido();
 
+    const fechaTurno = extraerFechaDeNotificacion(notificacion) ?? undefined;
+
     const nuevaNotificacion: ToastNotification = {
       id: `${notificacion.empresaId}-${notificacion.id}`,
       empresaId: notificacion.empresaId,
@@ -512,6 +532,7 @@ export default function Header() {
       mensaje: notificacion.descripcion || "Se registró una nueva actividad.",
       url: notificacion.url,
       chatId: notificacion.chatId,
+      fechaTurno,
     };
 
     setToast(nuevaNotificacion);
@@ -539,6 +560,7 @@ export default function Header() {
           empresaId: notificacion.empresaId,
           url: notificacion.url,
           chatId: notificacion.chatId,
+          fechaTurno,
         });
       };
     }
@@ -601,7 +623,14 @@ export default function Header() {
       }
 
       setMenuAbierto(false);
-      abrirRutaNotificacion(notificacion);
+      abrirRutaNotificacion({
+        empresaId: notificacion.empresaId,
+        url: notificacion.url,
+        chatId: notificacion.chatId,
+        descripcion: notificacion.descripcion,
+        fechaTurno: notificacion.fechaTurno,
+        fecha: notificacion.fecha,
+      });
     } catch (error) {
       console.error("No se pudo marcar la notificación:", error);
     }
@@ -712,11 +741,28 @@ export default function Header() {
     empresaId,
     url,
     chatId,
+    descripcion,
+    fechaTurno,
+    fecha,
   }: {
     empresaId: string;
     url?: string;
     chatId?: string;
+    descripcion?: string;
+    fechaTurno?: string;
+    fecha?: string;
   }) {
+    const fechaExtraida = extraerFechaDeNotificacion({
+      descripcion,
+      fechaTurno,
+      fecha,
+    });
+
+    if (fechaExtraida) {
+      window.location.href = `/empresas/${empresaId}/agenda?fecha=${fechaExtraida}`;
+      return;
+    }
+
     if (url) {
       window.location.href = url;
       return;
