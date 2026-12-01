@@ -246,7 +246,7 @@ export default function ReservaFormEddu({
     if (enviando) return;
     if (!validarCampos()) return;
 
-    if (senaActiva) {
+    if (senaActiva && montoSena > 0) {
       setMostrarOpcionesPago(true);
       return;
     }
@@ -272,11 +272,12 @@ export default function ReservaFormEddu({
 
     try {
       if (metodoPago === "mp") {
+        const idEmpresaDestino = empresaId || slug;
         const resPref = await fetch("/api/mercadopago/preference", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            empresaId: empresaId || slug,
+            empresaId: idEmpresaDestino,
             slug,
             servicioId,
             servicio: nombreServicio,
@@ -310,7 +311,10 @@ export default function ReservaFormEddu({
         return;
       }
 
-      const notasConPago = [notas.trim(), "[Pagar en local]"].filter(Boolean).join(" · ");
+      const clienteLimpio = nombreCliente.trim();
+      const telefonoLimpio = telefono.trim();
+      const notasLimpias = notas.trim();
+      const notasConPago = [notasLimpias, "[Pagar en local]"].filter(Boolean).join(" · ");
 
       const respuesta = await fetch("/api/public/appointments", {
         method: "POST",
@@ -318,8 +322,8 @@ export default function ReservaFormEddu({
         body: JSON.stringify({
           slug,
           servicioId,
-          nombreCliente: nombreCliente.trim(),
-          telefono: telefono.trim(),
+          nombreCliente: clienteLimpio,
+          telefono: telefonoLimpio,
           email: "",
           fecha,
           hora,
@@ -331,6 +335,9 @@ export default function ReservaFormEddu({
 
       const resultado = (await respuesta.json()) as {
         error?: string;
+        id?: string;
+        empresaId?: string;
+        servicioId?: string;
         servicio?: string;
         fecha?: string;
         hora?: string;

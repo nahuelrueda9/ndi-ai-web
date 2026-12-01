@@ -2,65 +2,43 @@ importScripts("https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js
 importScripts("https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging-compat.js");
 
 firebase.initializeApp({
-  apiKey: "TU_API_KEY",
-  authDomain: "TU_AUTH_DOMAIN",
-  projectId: "TU_PROJECT_ID",
-  storageBucket: "TU_STORAGE_BUCKET",
-  messagingSenderId: "TU_MESSAGING_SENDER_ID",
-  appId: "TU_APP_ID",
+  apiKey: "AIzaSyA7TgjwLdv4c04FEyNQYkUWv0jCyXgRBhk",
+  authDomain: "ndi-ai.firebasestorage.app",
+  projectId: "ndi-ai",
+  storageBucket: "ndi-ai.firebasestorage.app",
+  messagingSenderId: "773170874872",
+  appId: "1:773170874872:web:f186b19725ad31ad0cee0d",
+});
+
+self.addEventListener("install", () => {
+  self.skipWaiting();
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(self.clients.claim());
 });
 
 const messaging = firebase.messaging();
 
-// 1. Manejador oficial de Firebase
 messaging.onBackgroundMessage((payload) => {
-  const titulo = payload.notification?.title || "NDI AI";
+  // Si el payload ya trae `notification`, el navegador la muestra automáticamente.
+  // Solo mostramos manualmente si viniera únicamente en `data` sin `payload.notification`.
+  if (payload.notification) {
+    return;
+  }
+
+  const titulo = payload.data?.title || "NDI AI";
   const opciones = {
-    body: payload.notification?.body || "Nueva actividad en tu negocio.",
-    icon: "/icons/icon-192x192.png",
-    badge: "/icons/badge-72x72.png",
+    body: payload.data?.body || "Nueva actividad en tu negocio.",
     vibrate: [300, 100, 300, 100, 300],
     requireInteraction: true,
-    tag: "ndi-" + Date.now(),
+    tag: payload.data?.turnoId ? `turno-${payload.data.turnoId}` : "ndi-notificacion",
     data: {
-      url: payload.data?.url || "/empresas",
+      url: payload.data?.url || payload.fcmOptions?.link || "/empresas",
     },
   };
 
   return self.registration.showNotification(titulo, opciones);
-});
-
-// 2. Respaldo nativo para cuando el teléfono está bloqueado / pantalla apagada
-self.addEventListener("push", (event) => {
-  if (!event.data) return;
-
-  try {
-    const data = event.data.json();
-    const titulo = data.notification?.title || data.data?.title || "NDI AI";
-    const cuerpo = data.notification?.body || data.data?.body || "Nueva reserva o pedido.";
-
-    const opciones = {
-      body: cuerpo,
-      icon: "/icons/icon-192x192.png",
-      badge: "/icons/badge-72x72.png",
-      vibrate: [300, 100, 300, 100, 300],
-      requireInteraction: true,
-      tag: "ndi-push-" + Date.now(),
-      data: {
-        url: data.data?.url || data.fcmOptions?.link || "/empresas",
-      },
-    };
-
-    event.waitUntil(self.registration.showNotification(titulo, opciones));
-  } catch {
-    // Si no vino como JSON, se procesa texto plano
-    event.waitUntil(
-      self.registration.showNotification("NDI AI", {
-        body: event.data.text(),
-        icon: "/icons/icon-192x192.png",
-      })
-    );
-  }
 });
 
 self.addEventListener("notificationclick", (event) => {
@@ -68,15 +46,18 @@ self.addEventListener("notificationclick", (event) => {
   const urlToOpen = event.notification.data?.url || "/";
 
   event.waitUntil(
-    clients.matchAll({ type: "window", includeUncontrolled: true }).then((windowClients) => {
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windowClients) => {
       for (const client of windowClients) {
-        if (client.url.includes(urlToOpen) && "focus" in client) {
+        if ("focus" in client) {
+          if (!client.url.includes(urlToOpen) && "navigate" in client) {
+            client.navigate(urlToOpen);
+          }
           return client.focus();
         }
       }
-      if (clients.openWindow) {
-        return clients.openWindow(urlToOpen);
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(urlToOpen);
       }
-    })
+    }),
   );
 });

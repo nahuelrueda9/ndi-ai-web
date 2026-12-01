@@ -3,11 +3,14 @@ import {
   NextResponse,
 } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
+import { getMessaging } from "firebase-admin/messaging";
 
 import { adminDb } from "@/lib/firebaseAdmin";
 import { empresaTieneFuncion } from "@/lib/plans/planAccess";
 
 export const runtime = "nodejs";
+
+const EMPRESA_EDDU_ID = "GDZmf3NX15fIDLfEidZl";
 
 type ReservaBody = {
   slug?: string;
@@ -1132,6 +1135,9 @@ export async function POST(
       empresa,
     } = empresaResultado;
 
+    const esEdduBarber = empresaDoc.id === EMPRESA_EDDU_ID;
+    const estadoTurnoInicial = esEdduBarber ? "confirmado" : "confirmado";
+
     const estaCerradoExcepcional = diaEstaCerradoExcepcionalmente(
       empresa,
       fecha,
@@ -1139,7 +1145,7 @@ export async function POST(
     if (estaCerradoExcepcional) {
       return NextResponse.json(
         {
-          error: "HOY CERRADO",
+          error: "Ese día no está disponible para reservas.",
         },
         {
           status: 409,
@@ -1444,7 +1450,7 @@ export async function POST(
               hora,
               duracionMinutos: duracionFinal,
               notas,
-              estado: "confirmado",
+              estado: estadoTurnoInicial,
               metodoPago: "local",
               pagado: false,
               origen: "web_publica",
@@ -1488,6 +1494,125 @@ export async function POST(
       }
 
       throw transactionError;
+    }
+
+    if (metodoPago === "local" && turnoCreadoId) {
+      const urlDestino = `/empresas/${empresaDoc.id}/agenda`;
+      const tituloPush = "💈 ¡Nueva reserva (Pago en local)!";
+      const cuerpoPush = `${nombreCliente} reservó ${nombreServicioFinal} para el ${fecha} a las ${hora} hs.`;
+
+      try {
+        await empresaRef.collection("notifications").doc().set({
+          empresaId: empresaDoc.id,
+          tipo: "sistema",
+          titulo: tituloPush,
+          descripcion: cuerpoPush,
+          url: urlDestino,
+          leida: false,
+          createdAt: FieldValue.serverTimestamp(),
+          metadata: {
+            origen: "pagina_publica",
+            metodoPago: "local",
+            turnoId: turnoCreadoId,
+            servicioId: servicioDoc.id,
+            fecha,
+            hora,
+            email,
+            telefono,
+          },
+        });
+      } catch (errNotifDb) {
+        console.error(
+          "[Push local] Error guardando notificación en Firestore:",
+          errNotifDb,
+        );
+      }
+
+      try {
+        const empresaSnap = await empresaRef.get();
+        const rawTokens = empresaSnap.data()?.fcmTokens;
+        const fcmTokens: string[] = Array.from(
+          new Set(
+            Array.isArray(rawTokens)
+              ? rawTokens.filter(
+                  (t): t is string => typeof t === "string" && t.trim().length > 0,
+                )
+              : [],
+          ),
+        );
+
+        console.log(
+          `[Push local] empresa=${empresaDoc.id} turno=${turnoCreadoId} tokens=${fcmTokens.length}`,
+        );
+
+        if (fcmTokens.length > 0) {
+          const messaging = getMessaging();
+
+          const response = await messaging.sendEachForMulticast({
+            tokens: fcmTokens,
+            notification: {
+              title: tituloPush,
+              body: cuerpoPush,
+            },
+            webpush: {
+              headers: {
+                Urgency: "high",
+              },
+              notification: {
+                title: tituloPush,
+                body: cuerpoPush,
+                vibrate: [200, 100, 200, 100, 200],
+                requireInteraction: true,
+                tag: `turno-${turnoCreadoId}`,
+              },
+              fcmOptions: {
+                link: urlDestino,
+              },
+            },
+            data: {
+              url: urlDestino,
+              turnoId: turnoCreadoId,
+            },
+          });
+
+          const tokensInvalidos: string[] = [];
+          response.responses.forEach((res, idx) => {
+            if (!res.success && res.error) {
+              console.error(
+                `[Push local] Error token[${idx}]:`,
+                res.error.code,
+                res.error.message,
+              );
+              const code = res.error.code;
+              if (
+                code === "messaging/registration-token-not-registered" ||
+                code === "messaging/invalid-registration-token"
+              ) {
+                tokensInvalidos.push(fcmTokens[idx]);
+              }
+            }
+          });
+
+          if (tokensInvalidos.length > 0) {
+            await empresaRef.update({
+              fcmTokens: FieldValue.arrayRemove(...tokensInvalidos),
+            });
+          }
+
+          console.log(
+            `[Push local] Resultado (${empresaDoc.id}): ${response.successCount} enviadas, ${response.failureCount} fallidas.`,
+          );
+        } else {
+          console.log(
+            `[Push local] Sin fcmTokens registrados para ${empresaDoc.id}.`,
+          );
+        }
+      } catch (pushError) {
+        console.error(
+          "[Push local] Excepción al enviar push:",
+          pushError,
+        );
+      }
     }
 
     return NextResponse.json(
