@@ -292,11 +292,11 @@ export default function NotificacionesPage() {
 
   if (cargando) {
     return (
-      <main className="mx-auto max-w-7xl p-3 text-white sm:p-6">
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-6 text-center sm:rounded-2xl sm:p-10">
-          <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-zinc-700 border-t-blue-500 sm:h-8 sm:w-8" />
+      <main className="mx-auto max-w-7xl p-3 text-zinc-900 dark:text-white sm:p-6">
+        <div className="rounded-xl border border-zinc-200 bg-white p-6 text-center dark:border-zinc-800 dark:bg-zinc-900 sm:rounded-2xl sm:p-10">
+          <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-zinc-300 border-t-blue-500 dark:border-zinc-700 sm:h-8 sm:w-8" />
 
-          <p className="mt-2 text-xs text-zinc-400 sm:mt-4 sm:text-sm">
+          <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400 sm:mt-4 sm:text-sm">
             Cargando notificaciones...
           </p>
         </div>
@@ -305,19 +305,19 @@ export default function NotificacionesPage() {
   }
 
   return (
-    <main className="mx-auto max-w-7xl p-3 text-white sm:p-6">
+    <main className="mx-auto max-w-7xl p-3 text-zinc-900 dark:text-white sm:p-6">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-5">
         <div className="flex items-center gap-2 sm:gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-500/10 sm:h-12 sm:w-12 sm:rounded-2xl">
-            <Bell className="h-4 w-4 text-blue-400 sm:h-6 sm:w-6" />
+            <Bell className="h-4 w-4 text-blue-600 dark:text-blue-400 sm:h-6 sm:w-6" />
           </div>
 
           <div>
-            <h1 className="text-xl font-bold sm:text-3xl">
+            <h1 className="text-xl font-bold text-zinc-900 dark:text-white sm:text-3xl">
               Notificaciones
             </h1>
 
-            <p className="mt-0.5 text-[10px] text-zinc-400 sm:mt-1 sm:text-base">
+            <p className="mt-0.5 text-[10px] text-zinc-500 dark:text-zinc-400 sm:mt-1 sm:text-base">
               Actividad reciente de tu empresa.
             </p>
           </div>
@@ -328,7 +328,7 @@ export default function NotificacionesPage() {
             type="button"
             onClick={marcarTodasComoLeidas}
             disabled={noLeidas === 0 || procesando || eliminandoTodas}
-            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-zinc-700 px-2.5 py-2 text-[9px] font-semibold text-zinc-300 transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50 sm:gap-2 sm:rounded-xl sm:px-4 sm:py-3 sm:text-sm"
+            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-2.5 py-2 text-[9px] font-semibold text-zinc-700 transition hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 sm:gap-2 sm:rounded-xl sm:px-4 sm:py-3 sm:text-sm"
           >
             <CheckCheck className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
 
@@ -342,7 +342,7 @@ export default function NotificacionesPage() {
               type="button"
               onClick={eliminarTodasLasNotificaciones}
               disabled={notificaciones.length === 0 || eliminandoTodas || procesando}
-              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-2 text-[9px] font-semibold text-red-300 transition hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-50 sm:gap-2 sm:rounded-xl sm:px-4 sm:py-3 sm:text-sm"
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-2 text-[9px] font-semibold text-red-600 transition hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-50 dark:text-red-300 sm:gap-2 sm:rounded-xl sm:px-4 sm:py-3 sm:text-sm"
             >
               <Trash2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
 
@@ -372,23 +372,23 @@ export default function NotificacionesPage() {
       </div>
 
       {mensaje && (
-        <div className="mt-3 rounded-lg border border-emerald-500/20 bg-emerald-500/10 p-3 text-xs text-emerald-300 sm:mt-6 sm:rounded-2xl sm:p-4 sm:text-sm">
+        <div className="mt-3 rounded-lg border border-emerald-500/20 bg-emerald-500/10 p-3 text-xs text-emerald-700 dark:text-emerald-300 sm:mt-6 sm:rounded-2xl sm:p-4 sm:text-sm">
           {mensaje}
         </div>
       )}
 
       {error && (
-        <div className="mt-3 rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-xs text-red-300 sm:mt-6 sm:rounded-2xl sm:p-4 sm:text-sm">
+        <div className="mt-3 rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-xs text-red-700 dark:text-red-300 sm:mt-6 sm:rounded-2xl sm:p-4 sm:text-sm">
           {error}
         </div>
       )}
 
       <div className="mt-3 space-y-2 sm:mt-8 sm:space-y-4">
         {notificaciones.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-zinc-700 bg-zinc-900/50 p-6 text-center sm:rounded-2xl sm:p-12">
-            <Bell className="mx-auto h-7 w-7 text-zinc-700 sm:h-10 sm:w-10" />
+          <div className="rounded-xl border border-dashed border-zinc-300 bg-zinc-50 p-6 text-center dark:border-zinc-700 dark:bg-zinc-900/50 sm:rounded-2xl sm:p-12">
+            <Bell className="mx-auto h-7 w-7 text-zinc-400 dark:text-zinc-700 sm:h-10 sm:w-10" />
 
-            <h2 className="mt-2 text-sm font-semibold sm:mt-4 sm:text-lg">
+            <h2 className="mt-2 text-sm font-semibold text-zinc-900 dark:text-white sm:mt-4 sm:text-lg">
               Todavía no hay notificaciones
             </h2>
 
@@ -409,23 +409,29 @@ export default function NotificacionesPage() {
                 className={[
                   "flex w-full items-start gap-2.5 rounded-xl border p-3 text-left transition sm:gap-4 sm:rounded-2xl sm:p-5",
                   item.leida
-                    ? "border-zinc-800 bg-zinc-900 hover:bg-zinc-800/70"
+                    ? "border-zinc-200 bg-white hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:bg-zinc-800/70"
                     : "border-blue-500/30 bg-blue-500/10 hover:bg-blue-500/15",
                 ].join(" ")}
               >
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-zinc-950 sm:h-11 sm:w-11 sm:rounded-xl">
-                  <Icono className="h-4 w-4 text-blue-400 sm:h-5 sm:w-5" />
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-zinc-100 dark:bg-zinc-950 sm:h-11 sm:w-11 sm:rounded-xl">
+                  <Icono className="h-4 w-4 text-blue-600 dark:text-blue-400 sm:h-5 sm:w-5" />
                 </div>
 
                 <div className="min-w-0 flex-1">
                   <div className="flex items-start justify-between gap-2 sm:flex-row sm:items-center">
                     <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
-                      <h2 className="truncate text-[11px] font-semibold text-white sm:text-base">
+                      <h2 className="truncate text-[11px] font-semibold text-zinc-900 dark:text-white sm:text-base">
                         {item.titulo || "Notificación"}
                       </h2>
 
                       {!item.leida && (
-                        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-blue-400 sm:h-2 sm:w-2" />
+                        <span
+                          className={`h-1.5 w-1.5 shrink-0 rounded-full sm:h-2 sm:w-2 ${
+                            esEdduBarber
+                              ? "bg-[#ED192D]"
+                              : "bg-blue-600 dark:bg-blue-400"
+                          }`}
+                        />
                       )}
                     </div>
 
@@ -434,13 +440,19 @@ export default function NotificacionesPage() {
                     </span>
                   </div>
 
-                  <p className="mt-1 line-clamp-2 whitespace-pre-wrap text-[10px] leading-4 text-zinc-400 sm:mt-2 sm:line-clamp-none sm:text-sm sm:leading-6">
+                  <p className="mt-1 line-clamp-2 whitespace-pre-wrap text-[10px] leading-4 text-zinc-600 dark:text-zinc-400 sm:mt-2 sm:line-clamp-none sm:text-sm sm:leading-6">
                     {item.descripcion ||
                       "Sin descripción disponible."}
                   </p>
 
                   {(item.url || item.chatId) && (
-                    <p className="mt-1.5 text-[9px] font-medium text-blue-400 sm:mt-3 sm:text-xs">
+                    <p
+                      className={`mt-1.5 text-[9px] font-medium sm:mt-3 sm:text-xs ${
+                        esEdduBarber
+                          ? "text-[#ED192D]"
+                          : "text-blue-600 dark:text-blue-400"
+                      }`}
+                    >
                       Abrir detalle →
                     </p>
                   )}
@@ -462,12 +474,12 @@ function ResumenCard({
   valor: number;
 }) {
   return (
-    <div className="rounded-lg border border-zinc-800 bg-zinc-900 p-2.5 sm:rounded-2xl sm:p-5">
+    <div className="rounded-lg border border-zinc-200 bg-white p-2.5 dark:border-zinc-800 dark:bg-zinc-900 sm:rounded-2xl sm:p-5">
       <p className="text-[9px] text-zinc-500 sm:text-sm">
         {titulo}
       </p>
 
-      <p className="mt-0.5 text-xl font-bold text-white sm:mt-2 sm:text-3xl">
+      <p className="mt-0.5 text-xl font-bold text-zinc-900 dark:text-white sm:mt-2 sm:text-3xl">
         {valor}
       </p>
     </div>

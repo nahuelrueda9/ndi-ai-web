@@ -680,10 +680,15 @@ export default function Header() {
   }
 
   function abrirMenu() {
-    setMenuAbierto((estadoActual) => !estadoActual);
+    const nuevoEstado = !menuAbierto;
+    setMenuAbierto(nuevoEstado);
     setTemaAbierto(false);
     setPerfilAbierto(false);
     void solicitarPermisoNotificaciones();
+
+    if (nuevoEstado && notificacionesNoLeidas.length > 0) {
+      void marcarTodoComoLeido();
+    }
   }
 
   function abrirMenuTema() {
@@ -756,14 +761,8 @@ export default function Header() {
 
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <p
-                    className={`text-xs font-bold uppercase tracking-wider ${
-                      esEdduActual
-                        ? "text-[#ED192D]"
-                        : "text-blue-600 dark:text-blue-400"
-                    }`}
-                  >
-                    {esEdduActual ? "Eddu Barber · NDI AI" : "NDI AI"}
+                  <p className="text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
+                    NDI AI
                   </p>
                   <span className="hidden rounded-full border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 sm:inline-flex">
                     Workspace
@@ -879,11 +878,7 @@ export default function Header() {
                 <Bell className="h-[18px] w-[18px]" />
 
                 {notificacionesNoLeidas.length > 0 && (
-                  <span
-                    className={`absolute -right-1.5 -top-1.5 flex min-h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-bold text-white ring-2 ring-white dark:ring-zinc-950 ${
-                      esEdduActual ? "bg-[#ED192D]" : "bg-red-500"
-                    }`}
-                  >
+                  <span className="absolute -right-1.5 -top-1.5 flex min-h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white ring-2 ring-white dark:ring-zinc-950">
                     {notificacionesNoLeidas.length > 99
                       ? "99+"
                       : notificacionesNoLeidas.length}
@@ -932,7 +927,7 @@ export default function Header() {
                             type="button"
                             onClick={() => void eliminarNotificacionesEddu()}
                             disabled={eliminando || procesando}
-                            className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold text-[#ED192D] transition hover:bg-[#ED192D]/15 disabled:cursor-not-allowed disabled:opacity-50"
+                            className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-red-500 transition hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-50 dark:text-red-400"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                             {eliminando ? "..." : "Eliminar"}
@@ -974,11 +969,7 @@ export default function Header() {
                                   </p>
 
                                   {!notificacion.leida && (
-                                    <span
-                                      className={`h-2 w-2 shrink-0 rounded-full ${
-                                        esEdduActual ? "bg-[#ED192D]" : "bg-red-500"
-                                      }`}
-                                    />
+                                    <span className="h-2 w-2 shrink-0 rounded-full bg-red-500" />
                                   )}
                                 </div>
 
@@ -1098,13 +1089,7 @@ export default function Header() {
 
                       <div className="mt-3 flex items-center justify-between gap-3 border-t border-zinc-200 pt-3 text-xs dark:border-zinc-800">
                         <span className="text-zinc-500">Rol actual</span>
-                        <span
-                          className={`rounded-lg px-2 py-1 font-semibold ${
-                            esEdduActual
-                              ? "bg-[#ED192D]/15 text-[#ED192D]"
-                              : "bg-blue-500/10 text-blue-600 dark:text-blue-400"
-                          }`}
-                        >
+                        <span className="rounded-lg bg-blue-500/10 px-2 py-1 font-semibold text-blue-600 dark:text-blue-400">
                           {etiquetaRol}
                         </span>
                       </div>
