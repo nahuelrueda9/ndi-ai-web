@@ -345,7 +345,9 @@ function ResumenCard({
   return (
     <Card
       className={`p-3 sm:p-4 flex items-center justify-between gap-2 sm:gap-3 ${
-        esEdduBarber ? "border-zinc-800 bg-zinc-950/90" : ""
+        esEdduBarber
+          ? "border-slate-200 bg-white dark:border-zinc-800 dark:bg-zinc-950/90"
+          : ""
       } ${className}`}
     >
       <div className="min-w-0">
@@ -474,7 +476,7 @@ export default function AgendaPage() {
   const singularAgenda = esAlojamiento ? "reserva" : usaReservas ? "reserva" : "turno";
   const pluralAgenda = esAlojamiento ? "reservas" : usaReservas ? "reservas" : "turnos";
   const tituloAgenda = esSoloConfirmadoSinSelector
-    ? "Eddu Barber · Agenda"
+    ? "Turnos"
     : esAlojamiento
     ? "Agenda de Reservas"
     : usaReservas
