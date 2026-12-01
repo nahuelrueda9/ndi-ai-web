@@ -1550,13 +1550,10 @@ export async function POST(
 
           const response = await messaging.sendEachForMulticast({
             tokens: fcmTokens,
-            notification: {
-              title: tituloPush,
-              body: cuerpoPush,
-            },
             webpush: {
               headers: {
                 Urgency: "high",
+                Topic: `turno-${turnoCreadoId}`,
               },
               notification: {
                 title: tituloPush,
@@ -1570,6 +1567,8 @@ export async function POST(
               },
             },
             data: {
+              title: tituloPush,
+              body: cuerpoPush,
               url: urlDestino,
               turnoId: turnoCreadoId,
             },
