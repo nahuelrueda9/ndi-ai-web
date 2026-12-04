@@ -20,36 +20,13 @@ export default function ConfirmacionTurnoPage({
   const [pagado, setPagado] = useState(false);
 
   useEffect(() => {
-    async function procesarConfirmacion() {
-      const esPagado =
-        resolvedParams.status === "approved" || resolvedParams.status === "success";
-      setPagado(esPagado);
-
-      const idEmpresa = (resolvedParams.empresaId || "GDZmf3NX15fIDLfEidZl").trim();
-
-      // Disparar notificación de respaldo si viene de la confirmación
-      try {
-        await fetch("/api/notificaciones/enviar", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          keepalive: true,
-          body: JSON.stringify({
-            empresaId: idEmpresa,
-            titulo: esPagado
-              ? "💳 ¡Nuevo turno pagado (Mercado Pago)!"
-              : "💈 ¡Nuevo turno confirmado!",
-            descripcion: esPagado
-              ? "Se registró y abonó la seña de un nuevo turno desde Mercado Pago."
-              : "Se registró un nuevo turno para abonar en el local.",
-            url: `/empresas/${idEmpresa}/agenda`,
-          }),
-        });
-      } catch (error) {
-        console.error("Error enviando notificación desde confirmación:", error);
-      }
-    }
-
-    void procesarConfirmacion();
+    // La notificación al dueño (campanita + push) ya la envía el servidor:
+    // - pago en el local: app/api/public/appointments
+    // - pago con Mercado Pago: app/api/webhooks/mercadopago
+    // Antes se mandaba otra "de respaldo" desde acá y llegaban duplicadas.
+    setPagado(
+      resolvedParams.status === "approved" || resolvedParams.status === "success"
+    );
   }, [resolvedParams]);
 
   return (

@@ -27,6 +27,7 @@ import {
 
 import {
   Bell,
+  BellRing,
   ExternalLink,
   Globe2,
   ImageIcon,
@@ -171,6 +172,7 @@ export default function ConfigurarAgentePage() {
     estaVinculado,
     suscribirNotificaciones,
     desvincularNotificaciones,
+    enviarPrueba,
   } = usePushNotifications(empresaId);
 
   const [user, setUser] = useState<User | null>(null);
@@ -926,16 +928,26 @@ export default function ConfigurarAgentePage() {
 
           <div className="flex shrink-0 flex-wrap items-center gap-2.5">
             {estaVinculado ? (
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => void desvincularNotificaciones()}
-                disabled={desvinculando}
-                className="inline-flex w-full items-center justify-center gap-2 sm:w-auto"
-              >
-                <Trash2 className="h-4 w-4" />
-                {desvinculando ? "Desvinculando..." : "Desvincular"}
-              </Button>
+              <>
+                <Button
+                  type="button"
+                  onClick={() => void enviarPrueba()}
+                  className="inline-flex w-full items-center justify-center gap-2 sm:w-auto"
+                >
+                  <BellRing className="h-4 w-4" />
+                  Enviar prueba
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => void desvincularNotificaciones()}
+                  disabled={desvinculando}
+                  className="inline-flex w-full items-center justify-center gap-2 sm:w-auto"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  {desvinculando ? "Desvinculando..." : "Desvincular"}
+                </Button>
+              </>
             ) : (
               <Button
                 type="button"

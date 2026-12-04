@@ -1,14 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { onAuthStateChanged, type User } from "firebase/auth";
 import { getMessaging, getToken, isSupported } from "firebase/messaging";
+
+import { app, auth } from "@/lib/firebase";
 
 const VAPID_KEY_FALLBACK =
   "BOg7GGV_t2HmcCMJA7CCBdl4BQOfwHgkhJdhd9HKbGiSwkTqqSPnIcHryd0_Qlgt2iQ8eifj31U1ffqlAhj4PFw";
 
+const RUTA_SW = "/firebase-messaging-sw.js";
+
 function esDispositivoIOS() {
   if (typeof window === "undefined") return false;
-  return /iPhone|iPad|iPod/i.test(window.navigator.userAgent);
+  const ua = window.navigator.userAgent;
+  // iPadOS se presenta como Mac: lo detectamos por la pantalla táctil
+  return /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
 }
 
 function estaInstaladaComoPWA() {
@@ -20,8 +27,81 @@ function estaInstaladaComoPWA() {
   );
 }
 
+function hayNotificaciones() {
+  return typeof window !== "undefined" && "Notification" in window && "serviceWorker" in navigator;
+}
+
 function claveStorageToken(empresaId: string) {
   return `ndi_push_token_${empresaId}`;
+}
+
+function leerTokenGuardado(empresaId: string) {
+  try {
+    return window.localStorage.getItem(claveStorageToken(empresaId)) || "";
+  } catch {
+    return "";
+  }
+}
+
+function guardarToken(empresaId: string, token: string) {
+  try {
+    if (token) window.localStorage.setItem(claveStorageToken(empresaId), token);
+    else window.localStorage.removeItem(claveStorageToken(empresaId));
+  } catch {
+    // Modo privado: sin localStorage, seguimos igual
+  }
+}
+
+/** Registra el service worker y espera a que quede activo */
+async function obtenerRegistroSW() {
+  const registro =
+    (await navigator.serviceWorker.getRegistration(RUTA_SW)) ||
+    (await navigator.serviceWorker.register(RUTA_SW, { scope: "/" }));
+
+  await registro.update().catch(() => undefined);
+
+  if (registro.active) return registro;
+
+  // Esperamos a que el SW recién instalado se active (iOS a veces tarda)
+  const enEspera = registro.installing || registro.waiting;
+  if (enEspera) {
+    await new Promise<void>((resolve) => {
+      const timeout = setTimeout(resolve, 8000);
+      enEspera.addEventListener("statechange", () => {
+        if (enEspera.state === "activated") {
+          clearTimeout(timeout);
+          resolve();
+        }
+      });
+    });
+  }
+
+  return registro;
+}
+
+async function obtenerTokenFCM() {
+  const registro = await obtenerRegistroSW();
+  const messaging = getMessaging(app);
+  const vapidKey = process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY || VAPID_KEY_FALLBACK;
+
+  return getToken(messaging, { vapidKey, serviceWorkerRegistration: registro });
+}
+
+async function llamarApi(ruta: string, usuario: User, body: Record<string, string>) {
+  const idToken = await usuario.getIdToken();
+  const res = await fetch(ruta, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify(body),
+  });
+
+  if (!res.ok) {
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(data.error || "El servidor no respondió correctamente.");
+  }
 }
 
 export function usePushNotifications(empresaId?: string) {
@@ -30,56 +110,74 @@ export function usePushNotifications(empresaId?: string) {
   const [desvinculando, setDesvinculando] = useState(false);
   const [estaVinculado, setEstaVinculado] = useState(false);
   const [tokenActual, setTokenActual] = useState<string>("");
+  const [usuario, setUsuario] = useState<User | null>(null);
+  const sincronizandoRef = useRef(false);
 
+  useEffect(() => {
+    return onAuthStateChanged(auth, setUsuario);
+  }, []);
+
+  /*
+   * Cada vez que se abre la app (o vuelve a primer plano) con permiso concedido,
+   * pedimos el token actual a Firebase y, si cambió, lo actualizamos en el servidor.
+   * Así el iPhone nunca queda con un token viejo que ya no recibe nada.
+   */
   const sincronizarEstadoVinculo = useCallback(async () => {
-    if (typeof window === "undefined") return;
+    if (!hayNotificaciones()) return;
 
-    if ("Notification" in window) {
-      setPermission(Notification.permission);
+    setPermission(Notification.permission);
+
+    if (!empresaId || !usuario) {
+      setEstaVinculado(false);
+      return;
     }
 
-    if (!empresaId) {
+    const tokenGuardado = leerTokenGuardado(empresaId);
+
+    if (Notification.permission !== "granted" || !tokenGuardado) {
       setEstaVinculado(false);
       setTokenActual("");
       return;
     }
 
-    const tokenGuardado = window.localStorage.getItem(claveStorageToken(empresaId)) || "";
-    if (tokenGuardado) {
-      setTokenActual(tokenGuardado);
-      setEstaVinculado(Notification.permission === "granted");
-      return;
-    }
-
-    if (Notification.permission !== "granted") {
-      setEstaVinculado(false);
-      return;
-    }
+    if (sincronizandoRef.current) return;
+    sincronizandoRef.current = true;
 
     try {
-      const supported = await isSupported();
-      if (!supported) return;
+      if (!(await isSupported())) return;
 
-      const registration = await navigator.serviceWorker.getRegistration("/firebase-messaging-sw.js");
-      if (!registration) return;
+      const token = await obtenerTokenFCM();
+      if (!token) return;
 
-      const messaging = getMessaging();
-      const vapidKey = process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY || VAPID_KEY_FALLBACK;
-      const token = await getToken(messaging, {
-        vapidKey,
-        serviceWorkerRegistration: registration,
-      });
-
-      if (token) {
-        setTokenActual(token);
+      if (token !== tokenGuardado) {
+        await llamarApi("/api/notificaciones/registrar-token", usuario, {
+          empresaId,
+          token,
+          tokenAnterior: tokenGuardado,
+        });
+        guardarToken(empresaId, token);
       }
-    } catch {
-      // Silencioso al verificar estado inicial
+
+      setTokenActual(token);
+      setEstaVinculado(true);
+    } catch (err) {
+      console.warn("No se pudo verificar el vínculo de notificaciones:", err);
+      // Mostramos lo último conocido para no confundir al usuario
+      setTokenActual(tokenGuardado);
+      setEstaVinculado(true);
+    } finally {
+      sincronizandoRef.current = false;
     }
-  }, [empresaId]);
+  }, [empresaId, usuario]);
 
   useEffect(() => {
     void sincronizarEstadoVinculo();
+
+    const alVolver = () => {
+      if (document.visibilityState === "visible") void sincronizarEstadoVinculo();
+    };
+    document.addEventListener("visibilitychange", alVolver);
+    return () => document.removeEventListener("visibilitychange", alVolver);
   }, [sincronizarEstadoVinculo]);
 
   const suscribirNotificaciones = async () => {
@@ -88,72 +186,75 @@ export function usePushNotifications(empresaId?: string) {
       return;
     }
 
+    const enIOS = esDispositivoIOS();
+    const enPWA = estaInstaladaComoPWA();
+
+    // En iPhone, el push solo existe dentro de la app instalada en el inicio
+    if (enIOS && !enPWA) {
+      alert(
+        `Para recibir alertas en el iPhone:\n\n1. Abrí ${window.location.host}/empresas en Safari.\n2. Tocá Compartir → \"Agregar a inicio\".\n3. Abrí NDI AI desde el ícono de la pantalla de inicio.\n4. Iniciá sesión y tocá \"Vincular este celular\" de nuevo.`
+      );
+      return;
+    }
+
+    if (!hayNotificaciones()) {
+      alert(
+        enIOS
+          ? "Tu iPhone necesita iOS 16.4 o más nuevo para recibir alertas. Revisalo en Ajustes → General → Información."
+          : "Este navegador no soporta notificaciones push."
+      );
+      return;
+    }
+
+    if (!usuario) {
+      alert("Iniciá sesión de nuevo para vincular este dispositivo.");
+      return;
+    }
+
     try {
       setLoading(true);
 
-      const enIOS = esDispositivoIOS();
-      const enPWA = estaInstaladaComoPWA();
-
-      if (enIOS && !enPWA) {
-        alert(
-          "En iPhone, para recibir notificaciones en el celular tenés que abrir la página en Safari, tocar Compartir -> 'Agregar a inicio' y abrirla desde el ícono de tu pantalla principal."
-        );
-        return;
-      }
-
-      const supported = await isSupported();
-      if (!supported) {
-        alert(
-          enIOS
-            ? "En iPhone (iOS 16.4+), asegurate de tener la app abierta desde la pantalla de inicio para activar las notificaciones."
-            : "Tu navegador no soporta notificaciones push."
-        );
-        return;
-      }
-
-      const resPermission = await Notification.requestPermission();
+      // IMPORTANTE: en iOS el permiso se pide PRIMERO, directo desde el toque
+      // del botón y sin ningún await antes. Si no, Safari ignora el pedido.
+      const resPermission =
+        Notification.permission === "granted"
+          ? "granted"
+          : await Notification.requestPermission();
       setPermission(resPermission);
 
       if (resPermission !== "granted") {
-        alert("Permiso denegado en el navegador.");
+        alert(
+          enIOS
+            ? "Las notificaciones están bloqueadas. Activálas en Ajustes → Notificaciones → NDI AI y volvé a intentar."
+            : "Permiso de notificaciones denegado en el navegador."
+        );
         return;
       }
 
-      const registration = await navigator.serviceWorker.register("/firebase-messaging-sw.js");
-      await navigator.serviceWorker.ready;
-      if (registration.waiting) {
-        registration.waiting.postMessage({ type: "SKIP_WAITING" });
-      }
-      await registration.update();
-
-      const messaging = getMessaging();
-      const vapidKey = process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY || VAPID_KEY_FALLBACK;
-
-      const currentToken = await getToken(messaging, {
-        vapidKey,
-        serviceWorkerRegistration: registration,
-      });
-
-      if (!currentToken) {
-        alert("No se pudo generar el token del teléfono.");
+      if (!(await isSupported())) {
+        alert("Este dispositivo no soporta notificaciones push de Firebase.");
         return;
       }
 
-      const res = await fetch("/api/notificaciones/registrar-token", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ empresaId, token: currentToken }),
-      });
+      const tokenAnterior = leerTokenGuardado(empresaId);
+      const token = await obtenerTokenFCM();
 
-      if (!res.ok) {
-        throw new Error("El servidor no pudo guardar el dispositivo.");
+      if (!token) {
+        alert("No se pudo generar el token del dispositivo. Probá cerrar y abrir la app.");
+        return;
       }
 
-      window.localStorage.setItem(claveStorageToken(empresaId), currentToken);
-      setTokenActual(currentToken);
+      await llamarApi("/api/notificaciones/registrar-token", usuario, {
+        empresaId,
+        token,
+        tokenAnterior,
+      });
+
+      guardarToken(empresaId, token);
+      setTokenActual(token);
       setEstaVinculado(true);
 
-      alert("✅ ¡Teléfono vinculado correctamente a las alertas!");
+      alert("✅ ¡Dispositivo vinculado! Vas a recibir una alerta con cada reserva.");
     } catch (err) {
       console.error("Error al activar notificaciones:", err);
       const msg = err instanceof Error ? err.message : String(err);
@@ -169,22 +270,19 @@ export function usePushNotifications(empresaId?: string) {
     try {
       setDesvinculando(true);
 
-      const tokenABorrar =
-        tokenActual || window.localStorage.getItem(claveStorageToken(empresaId)) || "";
+      const tokenABorrar = tokenActual || leerTokenGuardado(empresaId);
 
-      if (tokenABorrar) {
-        const res = await fetch("/api/notificaciones/desvincular-token", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ empresaId, token: tokenABorrar }),
+      if (tokenABorrar && usuario) {
+        await llamarApi("/api/notificaciones/desvincular-token", usuario, {
+          empresaId,
+          token: tokenABorrar,
         });
-
-        if (!res.ok) {
-          throw new Error("No se pudo quitar el dispositivo del servidor.");
-        }
       }
 
-      window.localStorage.removeItem(claveStorageToken(empresaId));
+      // No usamos deleteToken(): el token es único por dispositivo y podría
+      // estar vinculado a otra empresa del mismo usuario.
+
+      guardarToken(empresaId, "");
       setTokenActual("");
       setEstaVinculado(false);
     } catch (err) {
@@ -196,6 +294,21 @@ export function usePushNotifications(empresaId?: string) {
     }
   };
 
+  /** Manda una notificación de prueba a todos los dispositivos vinculados de la empresa */
+  const enviarPrueba = async () => {
+    if (!empresaId || !usuario) return;
+    try {
+      await llamarApi("/api/notificaciones/enviar", usuario, {
+        empresaId,
+        titulo: "🔔 Prueba de alertas",
+        descripcion: "Si ves esto, las alertas de este dispositivo funcionan.",
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      alert(`Error: ${msg}`);
+    }
+  };
+
   return {
     permission,
     loading,
@@ -203,5 +316,6 @@ export function usePushNotifications(empresaId?: string) {
     estaVinculado,
     suscribirNotificaciones,
     desvincularNotificaciones,
+    enviarPrueba,
   };
 }

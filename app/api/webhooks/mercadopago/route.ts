@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { MercadoPagoConfig, Payment } from "mercadopago";
 import { FieldValue } from "firebase-admin/firestore";
-import { getMessaging } from "firebase-admin/messaging";
 
 import { adminDb } from "@/lib/firebaseAdmin";
 import { crearNotificacion } from "@/lib/notifications/notificationService";
+import { enviarPushEmpresa } from "@/lib/notifications/push";
 
 export const runtime = "nodejs";
 
@@ -133,24 +133,14 @@ export async function POST(req: Request) {
           }
 
           try {
-            const empresaSnap = await empresaRef.get();
-            const fcmTokens: string[] = Array.isArray(empresaSnap.data()?.fcmTokens)
-              ? empresaSnap.data()!.fcmTokens
-              : [];
-
-            if (fcmTokens.length > 0) {
-              const messaging = getMessaging();
-              await messaging.sendEachForMulticast({
-                tokens: fcmTokens,
-                notification: {
-                  title: "📅 ¡Nuevo turno pagado y confirmado!",
-                  body: `${nombreCliente} reservó ${servicio} para el ${fecha} a las ${hora}.`,
-                },
-                data: {
-                  url: `/empresas/${empresaId}/agenda`,
-                },
-              });
-            }
+            await enviarPushEmpresa({
+              empresaId,
+              titulo: "📅 ¡Nuevo turno pagado y confirmado!",
+              cuerpo: `${nombreCliente} reservó ${servicio} para el ${fecha} a las ${hora}.`,
+              url: `/empresas/${empresaId}/agenda`,
+              tag: `turno-${turnoId}`,
+              data: { turnoId },
+            });
           } catch (pushError) {
             console.error("Error enviando push de turno aprobado:", pushError);
           }

@@ -13,6 +13,10 @@ import {
   type Firestore,
 } from "firebase-admin/firestore";
 import {
+  getMessaging,
+  type Messaging,
+} from "firebase-admin/messaging";
+import {
   getStorage,
   type Storage,
 } from "firebase-admin/storage";
@@ -195,6 +199,14 @@ export const adminStorage =
   crearProxyDiferido<Storage>(
     () =>
       getStorage(
+        obtenerAdminApp()
+      )
+  );
+
+export const adminMessaging =
+  crearProxyDiferido<Messaging>(
+    () =>
+      getMessaging(
         obtenerAdminApp()
       )
   );

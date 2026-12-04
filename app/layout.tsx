@@ -38,6 +38,15 @@ export const metadata: Metadata = {
     locale: "es_AR",
     type: "website",
   },
+  // iPhone: permite abrir la web instalada como app (requisito para push en iOS)
+  appleWebApp: {
+    capable: true,
+    title: "NDI AI",
+    statusBarStyle: "default",
+  },
+  icons: {
+    apple: "/icons/ndi-apple-180.png",
+  },
   twitter: {
     card: "summary_large_image",
     title: "NDI | Diseño Gráfico & Web",

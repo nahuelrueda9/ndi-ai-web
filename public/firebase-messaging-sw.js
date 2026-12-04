@@ -3,7 +3,7 @@ importScripts("https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging-com
 
 firebase.initializeApp({
   apiKey: "AIzaSyA7TgjwLdv4c04FEyNQYkUWv0jCyXgRBhk",
-  authDomain: "ndi-ai.firebasestorage.app",
+  authDomain: "ndi-ai.firebaseapp.com",
   projectId: "ndi-ai",
   storageBucket: "ndi-ai.firebasestorage.app",
   messagingSenderId: "773170874872",
@@ -20,9 +20,14 @@ self.addEventListener("activate", (event) => {
 
 const messaging = firebase.messaging();
 
+/*
+ * iOS exige que CADA push muestre una notificación visible.
+ * Si un push llega sin mostrar nada, Safari puede cancelar la suscripción.
+ *
+ * - Si el payload trae `notification`, el SDK de Firebase la muestra solo.
+ * - Si viene únicamente con `data`, la mostramos nosotros.
+ */
 messaging.onBackgroundMessage((payload) => {
-  // Si el payload ya trae `notification`, el navegador la muestra automáticamente.
-  // Solo mostramos manualmente si viniera únicamente en `data` sin `payload.notification`.
   if (payload.notification) {
     return;
   }
@@ -30,6 +35,8 @@ messaging.onBackgroundMessage((payload) => {
   const titulo = payload.data?.title || "NDI AI";
   const opciones = {
     body: payload.data?.body || "Nueva actividad en tu negocio.",
+    icon: "/icons/ndi-192.png",
+    badge: "/icons/ndi-192.png",
     vibrate: [300, 100, 300, 100, 300],
     requireInteraction: true,
     tag: payload.data?.turnoId ? `turno-${payload.data.turnoId}` : "ndi-notificacion",
@@ -43,7 +50,10 @@ messaging.onBackgroundMessage((payload) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const urlToOpen = event.notification.data?.url || "/";
+  const urlToOpen =
+    event.notification.data?.url ||
+    event.notification.data?.FCM_MSG?.data?.url ||
+    "/empresas";
 
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windowClients) => {

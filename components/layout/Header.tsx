@@ -51,6 +51,62 @@ import { useTheme } from "@/components/theme/ThemeProvider";
 import { auth, db } from "@/lib/firebase";
 
 const EMPRESA_EDDU_ID = "GDZmf3NX15fIDLfEidZl";
+
+/*
+ * iOS solo deja sonar audio si el AudioContext se creó o reanudó durante
+ * un toque del usuario. Creamos UNO solo y lo desbloqueamos con el primer toque;
+ * después ya puede sonar cuando llega una notificación por onSnapshot.
+ */
+let audioContextCompartido: AudioContext | null = null;
+
+function obtenerAudioContext() {
+  if (typeof window === "undefined") return null;
+  if (audioContextCompartido) return audioContextCompartido;
+
+  const AudioContextClass =
+    window.AudioContext ||
+    (
+      window as typeof window & {
+        webkitAudioContext?: typeof AudioContext;
+      }
+    ).webkitAudioContext;
+
+  if (!AudioContextClass) return null;
+  audioContextCompartido = new AudioContextClass();
+  return audioContextCompartido;
+}
+
+function desbloquearAudio() {
+  const contexto = obtenerAudioContext();
+  if (!contexto) return;
+  if (contexto.state === "suspended") {
+    void contexto.resume().catch(() => undefined);
+  }
+  // Un sonido mudo de 1 muestra termina de "habilitar" el audio en Safari
+  try {
+    const buffer = contexto.createBuffer(1, 1, 22050);
+    const fuente = contexto.createBufferSource();
+    fuente.buffer = buffer;
+    fuente.connect(contexto.destination);
+    fuente.start(0);
+  } catch {
+    // ignorar
+  }
+}
+
+function esIOS() {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent;
+  return /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+}
+
+function tienePushVinculado(empresaId: string) {
+  try {
+    return Boolean(window.localStorage.getItem(`ndi_push_token_${empresaId}`));
+  } catch {
+    return false;
+  }
+}
 const DIAS_ANTIGUEDAD_LIMPIEZA = 7;
 
 type RolEmpresa =
@@ -478,6 +534,31 @@ export default function Header() {
     };
   }, []);
 
+  // Desbloquea el sonido de las notificaciones con el primer toque/clic (necesario en iPhone)
+  useEffect(() => {
+    const eventos: Array<keyof WindowEventMap> = ["touchend", "pointerdown", "keydown"];
+    const alInteractuar = () => {
+      desbloquearAudio();
+      eventos.forEach((evento) => window.removeEventListener(evento, alInteractuar));
+    };
+    eventos.forEach((evento) =>
+      window.addEventListener(evento, alInteractuar, { passive: true })
+    );
+
+    // Al volver a la app, Safari suele suspender el audio otra vez
+    const alVolver = () => {
+      if (document.visibilityState === "visible" && audioContextCompartido?.state === "suspended") {
+        void audioContextCompartido.resume().catch(() => undefined);
+      }
+    };
+    document.addEventListener("visibilitychange", alVolver);
+
+    return () => {
+      eventos.forEach((evento) => window.removeEventListener(evento, alInteractuar));
+      document.removeEventListener("visibilitychange", alVolver);
+    };
+  }, []);
+
   const notificacionesNoLeidas = useMemo(
     () => notificaciones.filter((notificacion) => !notificacion.leida),
     [notificaciones]
@@ -545,40 +626,50 @@ export default function Header() {
       setToast(null);
     }, 5000);
 
+    // Con la pestaña oculta mostramos una alerta del sistema, salvo que este
+    // dispositivo ya tenga push vinculado (el push ya la muestra y saldría doble).
     if (
       "Notification" in window &&
       Notification.permission === "granted" &&
-      document.hidden
+      document.hidden &&
+      !tienePushVinculado(notificacion.empresaId)
     ) {
-      const navegador = new Notification(nuevaNotificacion.titulo, {
+      const titulo = nuevaNotificacion.titulo;
+      const opciones: NotificationOptions = {
         body: `${notificacion.empresaNombre}: ${nuevaNotificacion.mensaje}`,
-      });
-
-      navegador.onclick = () => {
-        window.focus();
-        abrirRutaNotificacion({
-          empresaId: notificacion.empresaId,
-          url: notificacion.url,
-          chatId: notificacion.chatId,
-          fechaTurno,
-        });
+        tag: nuevaNotificacion.id,
+        data: { url: notificacion.url || `/empresas/${notificacion.empresaId}` },
       };
+
+      try {
+        const navegador = new Notification(titulo, opciones);
+        navegador.onclick = () => {
+          window.focus();
+          abrirRutaNotificacion({
+            empresaId: notificacion.empresaId,
+            url: notificacion.url,
+            chatId: notificacion.chatId,
+            fechaTurno,
+          });
+        };
+      } catch {
+        // iOS y Android no permiten `new Notification()`: se usa el service worker
+        void navigator.serviceWorker?.ready
+          .then((registro) => registro.showNotification(titulo, opciones))
+          .catch(() => undefined);
+      }
     }
   }
 
   function reproducirSonido() {
     try {
-      const AudioContextClass =
-        window.AudioContext ||
-        (
-          window as typeof window & {
-            webkitAudioContext?: typeof AudioContext;
-          }
-        ).webkitAudioContext;
+      const audioContext = obtenerAudioContext();
+      if (!audioContext) return;
 
-      if (!AudioContextClass) return;
+      if (audioContext.state === "suspended") {
+        void audioContext.resume().catch(() => undefined);
+      }
 
-      const audioContext = new AudioContextClass();
       const oscillator = audioContext.createOscillator();
       const gain = audioContext.createGain();
 
@@ -703,6 +794,9 @@ export default function Header() {
 
   async function solicitarPermisoNotificaciones() {
     if (!("Notification" in window)) return;
+    // En iPhone el permiso se pide solo desde "Vincular este celular".
+    // Si se pidiera acá y el usuario toca "No permitir", iOS no vuelve a preguntar.
+    if (esIOS()) return;
     if (Notification.permission === "default") {
       await Notification.requestPermission();
     }
