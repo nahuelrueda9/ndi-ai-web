@@ -1,80 +1,88 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Image from "next/image";
 
 import { RevealOnScroll } from "@/components/Ui/RevealOnScroll";
 import { MODELOS_WEB, linkWhatsApp, type ModeloWeb } from "@/lib/portfolio/datos";
 
-function TarjetaModelo({ m }: { m: ModeloWeb }) {
-  const [vista, setVista] = useState(0);
+const BORDES = ["border-[var(--n-azul)]", "border-[var(--n-oscuro)]", "border-[#7c8db5]", "border-[var(--n-celeste-fuerte)]", "border-[#3b3b44]"];
+const TEXTOS = ["text-[var(--n-azul)]", "text-[var(--n-oscuro)]", "text-[#5b6b94]", "text-[#6d82d6]", "text-[#3b3b44]"];
 
-  useEffect(() => {
-    const t = setInterval(() => setVista((v) => (v + 1) % m.imagenes.length), 4500);
-    return () => clearInterval(t);
-  }, [m.imagenes.length]);
+/* Tarjetas apiladas (como un mazo) que pasan de imagen al tocarlas. */
+function Mazo({ m, i }: { m: ModeloWeb; i: number }) {
+  const [vista, setVista] = useState(0);
+  const borde = BORDES[i % BORDES.length];
+  const total = m.imagenes.length;
 
   return (
-    <article className="flex h-full flex-col overflow-hidden rounded-2xl bg-[var(--p-superficie)] ring-1 ring-[var(--p-linea)]">
-      {/* Ventana de navegador */}
-      <div className="flex items-center gap-1.5 border-b border-[var(--p-linea)] px-4 py-2.5">
-        <span className="h-2 w-2 rounded-full bg-white/20" />
-        <span className="h-2 w-2 rounded-full bg-white/20" />
-        <span className="h-2 w-2 rounded-full bg-white/20" />
-        <span className="ndi-mono ml-3 truncate text-[9px] text-[var(--p-suave)]">{m.categoria}</span>
-      </div>
-      <div className="relative aspect-[16/10] bg-black/30">
-        {m.imagenes.map((img, i) => (
-          <Image
-            key={img}
-            src={img}
-            alt={`${m.titulo}, vista ${i + 1}`}
-            fill
-            sizes="(max-width: 640px) 100vw, 33vw"
-            className={`object-cover object-top transition-opacity duration-1000 ${i === vista ? "opacity-100" : "opacity-0"}`}
-          />
-        ))}
-      </div>
-      <div className="flex flex-1 flex-col p-5">
-        <h3 className="text-xl font-black italic">{m.titulo}</h3>
-        <p className="mt-1.5 flex-1 text-sm leading-relaxed text-[var(--p-suave)]">{m.descripcion}</p>
-        <div className="mt-4 flex flex-wrap gap-1.5">
-          {m.caracteristicas.map((c) => (
-            <span key={c} className="rounded-full border border-[var(--p-linea)] px-2.5 py-1 text-[11px] text-[var(--p-suave)]">
-              {c}
+    <div className="flex flex-col items-center">
+      <button
+        type="button"
+        onClick={() => setVista((v) => (v + 1) % total)}
+        aria-label={`Ver otra pantalla de ${m.titulo}`}
+        className="group relative w-full max-w-[340px]"
+      >
+        <span aria-hidden className={`absolute inset-0 -rotate-3 rounded-2xl border-[3px] bg-white ${borde}`} />
+        <span aria-hidden className={`absolute inset-0 rotate-2 rounded-2xl border-[3px] bg-white ${borde}`} />
+        <span className={`relative block overflow-hidden rounded-2xl border-[3px] bg-white p-2 transition-transform duration-300 group-hover:-translate-y-1 ${borde}`}>
+          <span className="relative block aspect-[4/3] overflow-hidden rounded-lg">
+            {m.imagenes.map((img, k) => (
+              <Image
+                key={img}
+                src={img}
+                alt={`${m.titulo}, pantalla ${k + 1}`}
+                fill
+                sizes="(max-width: 640px) 90vw, 340px"
+                className={`object-cover object-top transition-opacity duration-500 ${k === vista ? "opacity-100" : "opacity-0"}`}
+              />
+            ))}
+          </span>
+          <span className="f-mono flex items-center justify-between px-1 pt-2 text-[11px]">
+            <span className="flex gap-1">
+              {m.imagenes.map((_, k) => (
+                <span key={k} className={`h-1.5 w-1.5 rounded-full ${k === vista ? "bg-[var(--n-azul)]" : "bg-black/20"}`} />
+              ))}
             </span>
-          ))}
-        </div>
-        <a
-          href={linkWhatsApp(`¡Hola Nahuel! Me interesa una web como "${m.titulo}" (${m.categoria}).`)}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="ndi-mono mt-5 inline-flex items-center justify-center rounded-full border border-[var(--p-linea)] py-2.5 text-[10px] transition hover:border-[var(--p-azul)] hover:bg-[var(--p-azul)] hover:text-white"
-        >
-          Quiero una así
-        </a>
-      </div>
-    </article>
+            <span className="font-bold text-[var(--n-azul)] uppercase">Tocá ↺</span>
+          </span>
+        </span>
+      </button>
+
+      <p className={`f-titulo mt-5 text-lg font-semibold tracking-tight ${TEXTOS[i % TEXTOS.length]}`}>
+        {m.titulo}
+        <span className="f-mono ml-2 text-sm font-normal text-black/50">
+          {vista + 1} / {total}
+        </span>
+      </p>
+      <p className="f-titulo mt-1 max-w-[300px] text-center text-[13px] tracking-normal text-black/60">{m.descripcion}</p>
+      <a
+        href={linkWhatsApp(`¡Hola Nahuel! Me interesa una web como "${m.titulo}" (${m.categoria}).`)}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="f-mono mt-3 text-[11px] font-bold tracking-widest uppercase underline-offset-4 hover:underline"
+      >
+        Quiero una así →
+      </a>
+    </div>
   );
 }
 
 export function ModelosWeb() {
   return (
-    <section id="webs" className="mx-auto max-w-7xl scroll-mt-20 px-5 py-24 sm:px-8 sm:py-32">
-      <RevealOnScroll>
-        <p className="ndi-mono text-[11px] text-[var(--p-suave)]">Páginas web</p>
-        <h2 className="mt-4 max-w-3xl text-4xl leading-[1.05] font-light sm:text-6xl">
-          Webs que <em className="font-black">trabajan por vos.</em>
-        </h2>
-        <p className="mt-5 max-w-xl text-sm leading-relaxed text-[var(--p-suave)] sm:text-base">
-          Modelos listos para adaptar a tu negocio. Todos incluyen un panel para que actualices precios, fotos y horarios vos mismo.
+    <section id="webs" className="scroll-mt-20 bg-[var(--n-claro)] px-5 py-24 sm:px-8 sm:py-32">
+      <RevealOnScroll className="text-center">
+        <h2 className="f-titulo text-5xl font-semibold text-[var(--n-oscuro)] sm:text-[66px]">Páginas web</h2>
+        <p className="f-titulo mt-3 text-sm tracking-normal sm:text-base">
+          Modelos listos para tu negocio, con un panel para que los actualices vos.
         </p>
       </RevealOnScroll>
 
-      <div className="mt-14 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+      <p className="f-mono mx-auto mt-14 max-w-6xl text-xs font-bold tracking-widest uppercase">Modelos</p>
+      <div className="mx-auto mt-8 grid max-w-6xl gap-x-8 gap-y-16 sm:grid-cols-2 lg:grid-cols-3">
         {MODELOS_WEB.map((m, i) => (
-          <RevealOnScroll key={m.id} delay={i * 60} className="h-full">
-            <TarjetaModelo m={m} />
+          <RevealOnScroll key={m.id} delay={(i % 3) * 80}>
+            <Mazo m={m} i={i} />
           </RevealOnScroll>
         ))}
       </div>

@@ -97,41 +97,79 @@ export const OTROS_TRABAJOS = [
   { titulo: "Revista de autos", imagen: "/portfolio/imagen16.jpg", academico: false },
 ];
 
-/* Imágenes que flotan en la portada. */
-export const COLLAGE = [
+/* Imágenes de la espiral 3D de la portada (se repiten si son pocas). */
+export const ESPIRAL = [
   "/portfolio/imagen1.jpg",
   "/portfolio/imagen4.jpg",
   "/portfolio/imagen14.jpg",
-  "/portfolio/imagen19.png",
   "/portfolio/imagen5.jpg",
   "/portfolio/imagen13.jpg",
   "/portfolio/imagen8.jpg",
+  "/portfolio/imagen3.jpg",
   "/portfolio/imagen12.jpg",
+  "/portfolio/imagen2.jpg",
+  "/portfolio/imagen15.jpg",
+  "/portfolio/imagen7.jpg",
+  "/portfolio/imagen10.jpg",
+  "/portfolio/imagen6.jpg",
+  "/portfolio/imagen11.jpg",
+  "/portfolio/imagen16.jpg",
+  "/portfolio/imagen9.jpg",
 ];
 
-/* Poner en false para ocultar los "desde $" de los servicios. */
-export const MOSTRAR_PRECIOS = true;
+/* Texto grande de "Acerca de" y las etiquetas que flotan encima. */
+export const ACERCA = {
+  texto: "NDI es el lugar donde tu negocio consigue una marca, redes y una web que hablan el mismo idioma.",
+  etiquetas: ["Diseño + web", "100% remoto", "Atención 1 a 1"],
+};
 
-export const SERVICIOS = [
+/* Nombres que pasan en la cinta oscura. */
+export const CLIENTES = ["Santa Cornelia", "Glam Nails", "Metalúrgica Rueda", "Fundación El Rescate", "EDDU Barber", "GRIS"];
+
+/* Testimonios: la sección aparece cuando haya al menos 2. */
+export const TESTIMONIOS: { texto: string; cliente: string }[] = [];
+
+/* Poner en false para ocultar los "desde $" de los servicios. */
+export const MOSTRAR_PRECIOS = false;
+
+export type ColorTarjeta = "oscuro" | "claro" | "azul" | "blanco";
+
+export const SERVICIOS: { titulo: string; detalle: string; desde: string; color: ColorTarjeta }[] = [
   {
-    titulo: "Logo esencial",
-    detalle: "Logo y 2 variantes, paleta de color y tipografías. Incluye 2 rondas de cambios.",
+    titulo: "Logos y branding",
+    detalle: "Creamos la identidad de tu marca: logo, colores y tipografías para que te reconozcan.",
     desde: "$180.000",
+    color: "oscuro",
   },
   {
-    titulo: "Redes mensual",
-    detalle: "12 publicaciones por mes con diseño y texto, hechas para tu marca.",
+    titulo: "Redes sociales",
+    detalle: "Publicaciones e historias pensadas para que tu marca hable todos los días.",
     desde: "$200.000 / mes",
+    color: "claro",
   },
   {
     titulo: "Web simple",
-    detalle: "Una página con WhatsApp, ubicación, servicios y galería.",
+    detalle: "Una página con WhatsApp, ubicación, servicios y galería, lista para compartir.",
     desde: "$300.000",
+    color: "azul",
   },
   {
     titulo: "Web con sistema",
-    detalle: "Turnos, carta con pedidos o catálogo, con panel para que la actualices vos.",
+    detalle: "Turnos, carta con pedidos o catálogo, con un panel para que la actualices vos.",
     desde: "$450.000",
+    color: "blanco",
+  },
+  {
+    titulo: "Flyers y editorial",
+    detalle: "Flyers, catálogos, folletos y revistas con diseño claro y prolijo.",
+    desde: "",
+    color: "oscuro",
+  },
+  {
+    titulo: "Packaging",
+    detalle: "Etiquetas y envases que destacan en la góndola y cuentan quién sos.",
+    desde: "",
+    color: "azul",
   },
 ];
 

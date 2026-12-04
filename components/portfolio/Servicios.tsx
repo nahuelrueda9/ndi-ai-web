@@ -1,70 +1,140 @@
-import { RevealOnScroll } from "@/components/Ui/RevealOnScroll";
-import { MOSTRAR_PRECIOS, SERVICIOS, linkWhatsApp } from "@/lib/portfolio/datos";
+"use client";
 
-/* Giro máximo del balanceo de cada tarjeta. */
-const GIROS = ["-2.5deg", "2deg", "-1.5deg", "2.5deg"];
+import { useEffect, useRef, useState } from "react";
 
+import { MOSTRAR_PRECIOS, SERVICIOS, linkWhatsApp, type ColorTarjeta } from "@/lib/portfolio/datos";
+
+const COLORES: Record<ColorTarjeta, string> = {
+  oscuro: "bg-[var(--n-oscuro)] text-[var(--n-claro)]",
+  claro: "bg-[var(--n-claro)] text-[var(--n-tinta)]",
+  azul: "bg-[var(--n-azul)] text-white",
+  blanco: "bg-white text-[var(--n-tinta)]",
+};
+
+/* Medidas de la soga según el ancho de pantalla. */
+function medidas(ancho: number) {
+  if (ancho < 640) return { tarjeta: 230, separacion: 270, alto: 300, ola: 70 };
+  return { tarjeta: 300, separacion: 370, alto: 330, ola: 110 };
+}
+
+/* Servicios colgados de una soga. La sección queda fija y las tarjetas
+ * avanzan de costado mientras se baja (GSAP ScrollTrigger). */
 export function Servicios() {
+  const seccion = useRef<HTMLElement>(null);
+  const pista = useRef<HTMLDivElement>(null);
+  const [m, setM] = useState(() => medidas(1440));
+
+  useEffect(() => {
+    const actualizar = () => setM(medidas(window.innerWidth));
+    actualizar();
+    window.addEventListener("resize", actualizar);
+    return () => window.removeEventListener("resize", actualizar);
+  }, []);
+
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let limpiar = () => {};
+    let cancelado = false;
+
+    (async () => {
+      const { gsap } = await import("gsap");
+      const { ScrollTrigger } = await import("gsap/ScrollTrigger");
+      if (cancelado || !seccion.current || !pista.current) return;
+      gsap.registerPlugin(ScrollTrigger);
+
+      const ctx = gsap.context(() => {
+        const recorrido = () => Math.max(0, pista.current!.scrollWidth - window.innerWidth);
+        gsap.to(pista.current, {
+          x: () => -recorrido(),
+          ease: "none",
+          scrollTrigger: {
+            trigger: seccion.current,
+            start: "top top",
+            end: () => `+=${recorrido()}`,
+            pin: true,
+            scrub: 0.6,
+            invalidateOnRefresh: true,
+          },
+        });
+      }, seccion);
+      limpiar = () => ctx.revert();
+    })();
+
+    return () => {
+      cancelado = true;
+      limpiar();
+    };
+  }, [m]);
+
+  // Posición de cada tarjeta: alternan arriba y abajo para formar la ola
+  const margen = 60;
+  const puntos = SERVICIOS.map((_, i) => ({
+    x: margen + i * m.separacion,
+    y: i % 2 === 0 ? 40 : 40 + m.ola,
+    giro: [-3, 2, -2, 3, -2.5, 2.5][i % 6],
+  }));
+  const anchoPista = margen * 2 + (SERVICIOS.length - 1) * m.separacion + m.tarjeta + 200;
+  const altoPista = m.alto + m.ola + 80;
+
+  // Soga: une el costado derecho de cada tarjeta con el izquierdo de la siguiente
+  let soga = `M -40 ${puntos[0].y + m.alto * 0.45} L ${puntos[0].x} ${puntos[0].y + m.alto * 0.45}`;
+  puntos.forEach((p, i) => {
+    const sig = puntos[i + 1];
+    const desdeX = p.x + m.tarjeta;
+    const desdeY = p.y + m.alto * 0.45;
+    if (!sig) {
+      soga += ` M ${desdeX} ${desdeY} C ${desdeX + 120} ${desdeY + 60}, ${desdeX + 160} ${desdeY - 10}, ${anchoPista} ${desdeY + 30}`;
+      return;
+    }
+    const hastaX = sig.x;
+    const hastaY = sig.y + m.alto * 0.45;
+    const medio = (desdeX + hastaX) / 2;
+    soga += ` M ${desdeX} ${desdeY} C ${medio} ${desdeY + 70}, ${medio} ${hastaY - 70}, ${hastaX} ${hastaY}`;
+  });
+
   return (
-    <section id="servicios" className="scroll-mt-16 bg-[#ecebe8] py-24 text-[#1c1c1e] sm:py-32">
-      <div className="mx-auto max-w-7xl px-5 sm:px-8">
-        <RevealOnScroll>
-          <p className="ndi-mono text-[11px] text-[#6b6b70]">Servicios</p>
-          <h2 className="mt-4 max-w-3xl text-4xl leading-[1.05] font-light sm:text-6xl">
-            Lo que necesitás para <em className="font-black">vender más.</em>
-          </h2>
-        </RevealOnScroll>
+    <section
+      ref={seccion}
+      id="servicios"
+      className="flex min-h-[100svh] flex-col justify-center overflow-hidden bg-[var(--n-celeste)] py-24 text-[var(--n-tinta)]"
+    >
+      <div className="px-5 text-center">
+        <h2 className="f-titulo text-5xl font-semibold sm:text-[66px]">Servicios</h2>
+        <p className="f-titulo mt-3 text-sm tracking-normal sm:text-base">Lo que hacemos para que una idea se convierta en marca.</p>
+      </div>
 
-        {/* Cuerda de la que cuelgan las tarjetas */}
-        <div className="relative mt-16">
-          <div aria-hidden className="absolute inset-x-0 top-0 hidden h-px bg-[#1c1c1e]/30 lg:block" />
+      <div className="mt-10 overflow-x-auto [scrollbar-width:none] motion-safe:overflow-visible">
+        <div ref={pista} className="relative" style={{ width: anchoPista, height: altoPista }}>
+          <svg aria-hidden className="absolute inset-0 overflow-visible" width={anchoPista} height={altoPista}>
+            <path d={soga} fill="none" stroke="var(--n-tinta)" strokeWidth="2.5" strokeLinecap="round" />
+          </svg>
 
-          <div className="grid gap-x-6 gap-y-14 sm:grid-cols-2 lg:grid-cols-4">
-            {SERVICIOS.map((s, i) => (
-              <div
+          {SERVICIOS.map((s, i) => {
+            const p = puntos[i];
+            return (
+              <article
                 key={s.titulo}
-                className="ndi-colgada relative pt-12"
-                style={{ ["--giro" as string]: GIROS[i % GIROS.length] }}
+                className={`absolute flex flex-col justify-end rounded-2xl border-2 border-[var(--n-tinta)] p-5 shadow-[0_18px_40px_-20px_rgba(0,0,0,0.5)] sm:p-6 ${COLORES[s.color]}`}
+                style={{ left: p.x, top: p.y, width: m.tarjeta, height: m.alto, rotate: `${p.giro}deg` }}
               >
-                {/* Hilo y broche */}
-                <span aria-hidden className="absolute top-0 left-1/2 h-12 w-px bg-[#1c1c1e]/35" />
-                <span aria-hidden className="absolute top-10 left-1/2 h-3 w-3 -translate-x-1/2 rounded-full bg-[var(--p-azul)] shadow" />
-
-                <article className="flex h-full flex-col rounded-xl bg-white p-6 shadow-[0_18px_40px_-18px_rgba(0,0,0,0.35)] ring-1 ring-black/5">
-                  <span className="ndi-mono text-[10px] text-[#6b6b70]">0{i + 1}</span>
-                  <h3 className="mt-3 text-2xl font-black italic">{s.titulo}</h3>
-                  <p className="mt-2 flex-1 text-sm leading-relaxed text-[#4a4a4f]">{s.detalle}</p>
-                  {MOSTRAR_PRECIOS && (
-                    <p className="mt-5 border-t border-black/10 pt-4 text-sm">
-                      <span className="text-[#6b6b70]">desde </span>
-                      <span className="font-bold text-[var(--p-azul)]">{s.desde}</span>
-                    </p>
-                  )}
-                  <a
-                    href={linkWhatsApp(`¡Hola Nahuel! Me interesa el servicio "${s.titulo}".`)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="ndi-mono mt-4 inline-flex items-center justify-center rounded-full bg-[#1c1c1e] py-2.5 text-[10px] text-white transition hover:bg-[var(--p-azul)]"
-                  >
-                    Consultar
-                  </a>
-                </article>
-              </div>
-            ))}
-          </div>
+                <span className="f-mono absolute top-5 left-5 text-xs opacity-80 sm:left-6">{String(i + 1).padStart(2, "0")}</span>
+                <h3 className="f-titulo text-xl leading-tight font-bold tracking-tight uppercase sm:text-2xl">{s.titulo}</h3>
+                <p className="f-titulo mt-2 text-[13px] leading-snug tracking-normal opacity-90">{s.detalle}</p>
+                {MOSTRAR_PRECIOS && s.desde && (
+                  <p className="f-mono mt-3 text-xs font-bold">desde {s.desde}</p>
+                )}
+                <a
+                  href={linkWhatsApp(`¡Hola Nahuel! Me interesa el servicio "${s.titulo}".`)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="f-mono mt-4 self-start text-[11px] font-bold tracking-widest uppercase underline-offset-4 hover:underline"
+                >
+                  Consultar →
+                </a>
+              </article>
+            );
+          })}
         </div>
-
-        <p className="mt-14 text-center text-sm text-[#4a4a4f]">
-          ¿Necesitás algo distinto?{" "}
-          <a
-            href={linkWhatsApp("¡Hola Nahuel! Quiero pedir un presupuesto a medida.")}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="font-bold text-[var(--p-azul)] underline-offset-4 hover:underline"
-          >
-            Pedí un presupuesto a medida
-          </a>
-        </p>
       </div>
     </section>
   );

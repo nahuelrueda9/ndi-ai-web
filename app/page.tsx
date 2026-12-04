@@ -1,28 +1,28 @@
-import { Contacto, Pie } from "@/components/portfolio/ContactoYPie";
-import { HeroCollage } from "@/components/portfolio/HeroCollage";
+import { Acerca } from "@/components/portfolio/Acerca";
+import { Contacto, Pie, Testimonios } from "@/components/portfolio/ContactoYPie";
+import { Espiral } from "@/components/portfolio/Espiral";
 import { Menu } from "@/components/portfolio/Menu";
 import { ModelosWeb } from "@/components/portfolio/ModelosWeb";
+import { Precarga } from "@/components/portfolio/Precarga";
 import { Proyectos } from "@/components/portfolio/Proyectos";
-import { Redes } from "@/components/portfolio/Redes";
 import { Servicios } from "@/components/portfolio/Servicios";
-import { Preguntas, SobreMi } from "@/components/portfolio/SobreMiYPreguntas";
 
 /*
  * Portada de ndiweb.com.
- * Los textos, proyectos y precios se editan en lib/portfolio/datos.ts.
+ * Los textos, proyectos y servicios se editan en lib/portfolio/datos.ts.
  * El login, los paneles de empresas y las webs de clientes no dependen de este archivo.
  */
 export default function HomePage() {
   return (
-    <main className="ndi-portfolio min-h-screen overflow-x-clip">
+    <main className="ndi-home min-h-screen overflow-x-clip">
+      <Precarga />
       <Menu />
-      <HeroCollage />
-      <Proyectos />
+      <Espiral />
+      <Acerca />
       <Servicios />
-      <Redes />
+      <Proyectos />
       <ModelosWeb />
-      <SobreMi />
-      <Preguntas />
+      <Testimonios />
       <Contacto />
       <Pie />
     </main>
