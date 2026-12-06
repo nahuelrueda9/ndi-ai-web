@@ -129,7 +129,7 @@ export const ESPIRAL = [
  * "|" corta la línea y lo que va entre *asteriscos* sale en cursiva.
  * Las tarjetas que giran por delante pasan por encima del texto. */
 export const FRASES_ESPIRAL = [
-  "SU *idea*, | MI EXPERIENCIA.",
+  "SU *visión*, | MI EXPERIENCIA.",
   "TU NEGOCIO *merece* | QUE LO MIREN.",
   "EMPEZASTE CON UNA *idea*. | HAGAMOS QUE SE VEA.",
   "DISEÑO | *con alma*.",
