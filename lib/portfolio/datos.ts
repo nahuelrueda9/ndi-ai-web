@@ -97,24 +97,32 @@ export const OTROS_TRABAJOS = [
   { titulo: "Revista de autos", imagen: "/portfolio/imagen16.jpg", academico: false },
 ];
 
-/* Imágenes de la espiral 3D de la portada (se repiten si son pocas). */
+/* Imágenes de la espiral 3D de la portada (verticales 900×1200, en public/portfolio/espiral).
+ * Están intercaladas para que no queden dos del mismo proyecto juntas. */
 export const ESPIRAL = [
-  "/portfolio/imagen1.jpg",
-  "/portfolio/imagen4.jpg",
-  "/portfolio/imagen14.jpg",
-  "/portfolio/imagen5.jpg",
-  "/portfolio/imagen13.jpg",
-  "/portfolio/imagen8.jpg",
-  "/portfolio/imagen3.jpg",
-  "/portfolio/imagen12.jpg",
-  "/portfolio/imagen2.jpg",
-  "/portfolio/imagen15.jpg",
-  "/portfolio/imagen7.jpg",
-  "/portfolio/imagen10.jpg",
-  "/portfolio/imagen6.jpg",
-  "/portfolio/imagen11.jpg",
-  "/portfolio/imagen16.jpg",
-  "/portfolio/imagen9.jpg",
+  "/portfolio/espiral/1eddu.webp",
+  "/portfolio/espiral/5glamnails.webp",
+  "/portfolio/espiral/8metalurgica.webp",
+  "/portfolio/espiral/13gris.webp",
+  "/portfolio/espiral/16lata.webp",
+  "/portfolio/espiral/3santacornelia.webp",
+  "/portfolio/espiral/10fundacion.webp",
+  "/portfolio/espiral/18vino.webp",
+  "/portfolio/espiral/20diario.webp",
+  "/portfolio/espiral/22trifolio.webp",
+  "/portfolio/espiral/2eddu.webp",
+  "/portfolio/espiral/6glamnails.webp",
+  "/portfolio/espiral/14gris.webp",
+  "/portfolio/espiral/9metalurgica.webp",
+  "/portfolio/espiral/4santacornelia.webp",
+  "/portfolio/espiral/11fundacion.webp",
+  "/portfolio/espiral/17lata.webp",
+  "/portfolio/espiral/7glamnails.webp",
+  "/portfolio/espiral/15gris.webp",
+  "/portfolio/espiral/19vino.webp",
+  "/portfolio/espiral/12fundacion.webp",
+  "/portfolio/espiral/21diario.webp",
+  "/portfolio/espiral/23trifolio.webp",
 ];
 
 /* Texto grande de "Acerca de" y las etiquetas que flotan encima. */

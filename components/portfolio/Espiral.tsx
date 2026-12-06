@@ -5,7 +5,8 @@ import { useEffect, useRef } from "react";
 import { ESPIRAL } from "@/lib/portfolio/datos";
 
 const PASO_ANGULO = 30; // grados entre una tarjeta y la siguiente
-const CANTIDAD = 20; // tarjetas en la espiral (se repiten las imágenes)
+// Tarjetas en la espiral: todas las imágenes, con un mínimo de 20 (si hay menos, se repiten)
+const CANTIDAD = Math.max(20, ESPIRAL.length);
 
 /* Portada: espiral 3D de trabajos que gira sola y se acelera al bajar. */
 export function Espiral() {
