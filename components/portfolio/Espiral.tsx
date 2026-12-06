@@ -6,8 +6,8 @@ import { ESPIRAL, FRASES_ESPIRAL } from "@/lib/portfolio/datos";
 
 // Tarjetas en la espiral: todas las imágenes, con un mínimo de 20 (si hay menos, se repiten)
 const CANTIDAD = Math.max(20, ESPIRAL.length);
-// Grados entre una tarjeta y la siguiente: dos vueltas justas, así al volver por abajo no se nota el salto
-const PASO_ANGULO = 720 / CANTIDAD;
+// Grados entre una tarjeta y la siguiente (igual que la referencia)
+const PASO_ANGULO = 30;
 
 /* Portada: espiral 3D de trabajos que gira sola y se acelera al bajar. */
 export function Espiral() {
@@ -44,12 +44,11 @@ export function Espiral() {
     let ultimo = performance.now();
     let cuadro = 0;
 
+    // Medidas proporcionales a la pantalla, con las mismas proporciones que la referencia:
+    // tarjeta ≈ 14,7% del alto, radio = 3,1 tarjetas y cada tarjeta baja 0,43 tarjetas.
     const medidas = () => {
-      const movil = window.innerWidth < 768;
-      // Una vuelta completa ocupa casi toda la altura de la pantalla: las tarjetas de adelante
-      // pasan arriba y abajo y dejan libre el centro para la frase
-      const vuelta = window.innerHeight * 0.7;
-      return { ancho: movil ? 120 : 200, radio: movil ? 240 : 560, paso: vuelta / (CANTIDAD / 2) };
+      const ancho = Math.min(window.innerHeight * 0.147, window.innerWidth * 0.3);
+      return { ancho, radio: ancho * 3.1, paso: ancho * 0.426 };
     };
     let m = medidas();
     const alRedimensionar = () => {
@@ -63,23 +62,23 @@ export function Espiral() {
       ultimo = t;
       const extra = window.scrollY * 0.12;
       if (!reducido) giro += dt * 0.012;
-      const total = (CANTIDAD - 1) * m.paso;
+      const g = giro + extra;
+      const recorrido = CANTIDAD * m.paso;
+      const borde = recorrido / 2; // donde se cortaría: ahí la tarjeta ya es invisible
+      const vuelta = (360 / PASO_ANGULO) * m.paso;
 
       tarjetas.forEach((el) => {
         const i = Number(el.dataset.i);
-        const angulo = i * PASO_ANGULO - giro - extra + 180;
-        const rad = (angulo * Math.PI) / 180;
-        const frente = Math.cos(rad); // 1 = de frente, -1 = de espaldas
-        // Avanzan por la espiral como un tornillo: al salir por arriba vuelven por abajo (fuera de pantalla)
-        const recorrido = total + m.paso;
-        const avance = ((giro + extra) / PASO_ANGULO) * m.paso;
-        const y = ((((i * m.paso - avance) % recorrido) + recorrido) % recorrido) - recorrido / 2;
+        // Tornillo: cada tarjeta gira y sube a la vez. Las de frente pasan por el centro, sobre la frase.
+        const angulo = g - i * PASO_ANGULO;
+        const yCrudo = i * m.paso - (g / PASO_ANGULO) * m.paso;
+        const y = ((((yCrudo + borde) % recorrido) + recorrido) % recorrido) - borde;
+        const frente = (Math.cos((angulo * Math.PI) / 180) + 1) / 2; // 1 = de frente, 0 = de espaldas
+        // Se desvanecen al acercarse a los bordes de arriba y abajo, así nunca se ven cortadas
+        const desvanecido = Math.max(0, Math.min(1, (borde - Math.abs(y)) / (vuelta * 0.36)));
         el.style.transform = `translate3d(0, ${y}px, 0) rotateY(${angulo}deg) translateZ(${m.radio}px)`;
-        // Las de atrás se pierden en lo oscuro; solo brillan las de adelante
-        const luz = Math.pow((frente + 1) / 2, 1.6);
-        el.style.opacity = String(0.12 + 0.88 * luz);
-        el.style.filter = `brightness(${0.18 + 0.82 * luz})`;
-        el.style.zIndex = String(Math.round((frente + 1) * 100));
+        el.style.opacity = String((0.25 + 0.75 * frente) * desvanecido);
+        el.style.filter = `brightness(${0.35 + 0.65 * frente})`;
       });
       cuadro = requestAnimationFrame(dibujar);
     };
@@ -97,7 +96,11 @@ export function Espiral() {
     <section id="inicio" className="ndi-ruido relative h-[100svh] min-h-[560px] overflow-hidden bg-black text-[var(--n-celeste)]">
       <h1 className="sr-only">NDI | Diseño gráfico y páginas web para negocios de toda Argentina</h1>
 
-      <div ref={escena} className="ndi-espiral-escena absolute inset-0 flex items-center justify-center">
+      <div
+        ref={escena}
+        className="ndi-espiral-escena absolute inset-0 flex items-center justify-center"
+        style={{ transform: "translate(0, 12%) scale(1.35)" }}
+      >
         <div ref={espiral} className="ndi-espiral h-0 w-0" style={{ transform: "rotateX(-6deg) rotateZ(-4deg)" }}>
           {imagenes.map((src, i) => (
             <div key={i} data-i={i} className="ndi-espiral__tarjeta" aria-hidden>
