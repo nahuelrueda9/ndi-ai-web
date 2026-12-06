@@ -125,16 +125,17 @@ export const ESPIRAL = [
   "/portfolio/espiral/23trifolio.webp",
 ];
 
-/* Frases del centro de la espiral. Cada frase se muestra por partes, una tras otra.
+/* Frases del centro de la espiral. Sale cada frase entera, en dos líneas.
+ * "|" corta la línea y lo que va entre *asteriscos* sale en cursiva.
  * Las tarjetas que giran por delante pasan por encima del texto. */
-export const FRASES_ESPIRAL: string[][] = [
-  ["SU IDEA,", "MI EXPERIENCIA."],
-  ["TU NEGOCIO", "MERECE", "QUE LO MIREN."],
-  ["EMPEZASTE CON UNA IDEA.", "HAGAMOS", "QUE SE VEA."],
-  ["DISEÑO", "CON ALMA."],
-  ["LO QUE CONSTRUISTE", "CON ESFUERZO", "MERECE VERSE BIEN."],
-  ["UNA MARCA", "QUE SE SIENTE", "TUYA."],
-  ["MENOS RUIDO.", "MÁS VOS."],
+export const FRASES_ESPIRAL = [
+  "SU *idea*, | MI EXPERIENCIA.",
+  "TU NEGOCIO *merece* | QUE LO MIREN.",
+  "EMPEZASTE CON UNA *idea*. | HAGAMOS QUE SE VEA.",
+  "DISEÑO | *con alma*.",
+  "LO QUE CONSTRUISTE *con esfuerzo* | MERECE VERSE BIEN.",
+  "UNA MARCA *que se siente* | TUYA.",
+  "MENOS RUIDO. | MÁS *vos*.",
 ];
 
 /* Texto grande de "Acerca de" y las etiquetas que flotan encima. */
