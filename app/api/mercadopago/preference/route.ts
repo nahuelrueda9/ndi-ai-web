@@ -8,6 +8,21 @@ const client = new MercadoPagoConfig({
   accessToken: accessToken!,
 });
 
+const MINUTOS_PARA_PAGAR = 30;
+
+// Fecha y hora actual en Argentina como "AAAA-MM-DD HH:MM", comparable como texto.
+function ahoraArgentina() {
+  return new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "America/Argentina/Buenos_Aires",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(new Date());
+}
+
 export async function POST(req: Request) {
   try {
     const body = await req.json();
@@ -30,6 +45,17 @@ export async function POST(req: Request) {
       return NextResponse.json(
         { error: "Datos de reserva o precio inválidos para procesar el pago." },
         { status: 400 }
+      );
+    }
+
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(String(fecha)) ||
+      !/^([01]\d|2[0-3]):[0-5]\d$/.test(String(hora)) ||
+      `${fecha} ${hora}` <= ahoraArgentina()
+    ) {
+      return NextResponse.json(
+        { error: "Ese horario ya pasó o no es válido. Elegí otro." },
+        { status: 409 }
       );
     }
 
@@ -70,6 +96,11 @@ export async function POST(req: Request) {
           pending: `${siteUrl}/reserva/error`,
         },
         auto_return: "approved",
+        // El link vence: así no se puede pagar días después un turno que ya pasó.
+        expires: true,
+        expiration_date_from: new Date().toISOString(),
+        expiration_date_to: new Date(Date.now() + MINUTOS_PARA_PAGAR * 60_000).toISOString(),
+        date_of_expiration: new Date(Date.now() + MINUTOS_PARA_PAGAR * 60_000).toISOString(),
         notification_url: `${siteUrl}/api/webhooks/mercadopago`,
       },
     });

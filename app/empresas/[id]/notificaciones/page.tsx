@@ -27,6 +27,7 @@ import {
 import { useParams, useRouter } from "next/navigation";
 
 import { db } from "@/lib/firebase";
+import { formatearFechaTurno, textoConFechasLegibles } from "@/lib/formatoFechaTurno";
 
 const EMPRESA_EDDU_ID = "GDZmf3NX15fIDLfEidZl";
 const DIAS_ANTIGUEDAD_LIMPIEZA = 7;
@@ -548,7 +549,7 @@ export default function NotificacionesPage() {
                   </div>
 
                   <p className="mt-1 line-clamp-2 whitespace-pre-wrap text-[10px] leading-4 text-zinc-600 dark:text-zinc-400 sm:mt-2 sm:line-clamp-none sm:text-sm sm:leading-6">
-                    {item.descripcion || "Sin descripción disponible."}
+                    {item.descripcion ? textoConFechasLegibles(item.descripcion) : "Sin descripción disponible."}
                   </p>
 
                   {tieneDestino && !modoSeleccion && (
@@ -559,7 +560,7 @@ export default function NotificacionesPage() {
                           : "text-blue-600 dark:text-blue-400"
                       }`}
                     >
-                      {fechaTurno ? `Ver día ${fechaTurno} →` : "Abrir detalle →"}
+                      {fechaTurno ? `Ver día ${formatearFechaTurno(fechaTurno)} →` : "Abrir detalle →"}
                     </p>
                   )}
                 </div>

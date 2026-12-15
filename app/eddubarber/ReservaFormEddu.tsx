@@ -272,6 +272,33 @@ export default function ReservaFormEddu({
 
     try {
       if (metodoPago === "mp") {
+        // Mismo chequeo que el pago en local (fecha pasada, horario ocupado) antes de cobrar.
+        const resValidacion = await fetch("/api/public/appointments", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            slug,
+            servicioId,
+            nombreCliente: nombreCliente.trim(),
+            telefono: telefono.trim(),
+            email: "",
+            fecha,
+            hora,
+            notas: notas.trim(),
+            metodoPago: "mp",
+          }),
+        });
+        const validacion = (await resValidacion.json()) as { ok?: boolean; error?: string };
+        if (!resValidacion.ok || !validacion.ok) {
+          setError(validacion.error || "No se pudo validar el turno.");
+          if (resValidacion.status === 409) {
+            setHora("");
+            setRefrescarDisponibilidad((actual) => actual + 1);
+          }
+          setEnviando(false);
+          return;
+        }
+
         const idEmpresaDestino = empresaId || slug;
         const resPref = await fetch("/api/mercadopago/preference", {
           method: "POST",

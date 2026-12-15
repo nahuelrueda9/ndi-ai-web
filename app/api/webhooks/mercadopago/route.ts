@@ -3,6 +3,7 @@ import { MercadoPagoConfig, Payment } from "mercadopago";
 import { FieldValue } from "firebase-admin/firestore";
 
 import { adminDb } from "@/lib/firebaseAdmin";
+import { formatearFechaTurno } from "@/lib/formatoFechaTurno";
 import { crearNotificacion } from "@/lib/notifications/notificationService";
 import { enviarPushEmpresa } from "@/lib/notifications/push";
 
@@ -14,6 +15,19 @@ const accessToken =
 const client = new MercadoPagoConfig({
   accessToken: accessToken!,
 });
+
+// Fecha y hora actual en Argentina como "AAAA-MM-DD HH:MM", comparable como texto.
+function ahoraArgentina() {
+  return new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "America/Argentina/Buenos_Aires",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(new Date());
+}
 
 export async function POST(req: Request) {
   try {
@@ -64,6 +78,10 @@ export async function POST(req: Request) {
         const turnoRef = empresaRef.collection("appointments").doc(turnoId);
         const analyticsRef = empresaRef.collection("analyticsEvents").doc(turnoId);
 
+        // Pago de un link viejo o aviso reenviado: el cobro se guarda igual, pero no se notifica.
+        const fechaPasada = `${fecha} ${hora}` <= ahoraArgentina();
+        const fechaTexto = formatearFechaTurno(fecha);
+
         let yaExistiaTurno = false;
 
         await adminDb.runTransaction(async (transaction) => {
@@ -87,6 +105,7 @@ export async function POST(req: Request) {
             origen: "web",
             mpPaymentId: String(paymentData.id),
             montoPagado: Number(paymentData.transaction_amount) || 0,
+            ...(fechaPasada ? { fechaPasadaAlPagar: true } : {}),
             createdAt: FieldValue.serverTimestamp(),
             updatedAt: FieldValue.serverTimestamp(),
           });
@@ -106,14 +125,15 @@ export async function POST(req: Request) {
           );
         });
 
-        if (!yaExistiaTurno) {
+        if (!yaExistiaTurno && !fechaPasada) {
           try {
             await crearNotificacion({
               empresaId,
               tipo: "sistema",
               titulo: "Nuevo turno confirmado",
-              descripcion: `${nombreCliente} pagó y reservó ${servicio} para el ${fecha} a las ${hora}.`,
+              descripcion: `${nombreCliente} pagó y reservó ${servicio} para el ${fechaTexto} a las ${hora} hs.`,
               url: `/empresas/${empresaId}/agenda`,
+              fechaTurno: fecha,
               metadata: {
                 origen: "pagina_publica",
                 turnoId,
@@ -136,7 +156,7 @@ export async function POST(req: Request) {
             await enviarPushEmpresa({
               empresaId,
               titulo: "📅 ¡Nuevo turno pagado y confirmado!",
-              cuerpo: `${nombreCliente} reservó ${servicio} para el ${fecha} a las ${hora}.`,
+              cuerpo: `${nombreCliente} reservó ${servicio} para el ${fechaTexto} a las ${hora} hs.`,
               url: `/empresas/${empresaId}/agenda`,
               tag: `turno-${turnoId}`,
               data: { turnoId },

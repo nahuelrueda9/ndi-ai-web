@@ -49,6 +49,7 @@ import {
 
 import { useTheme } from "@/components/theme/ThemeProvider";
 import { auth, db } from "@/lib/firebase";
+import { textoConFechasLegibles } from "@/lib/formatoFechaTurno";
 
 const EMPRESA_EDDU_ID = "GDZmf3NX15fIDLfEidZl";
 
@@ -610,7 +611,9 @@ export default function Header() {
       empresaId: notificacion.empresaId,
       empresaNombre: notificacion.empresaNombre,
       titulo: notificacion.titulo || "Nueva notificación",
-      mensaje: notificacion.descripcion || "Se registró una nueva actividad.",
+      mensaje: notificacion.descripcion
+        ? textoConFechasLegibles(notificacion.descripcion)
+        : "Se registró una nueva actividad.",
       url: notificacion.url,
       chatId: notificacion.chatId,
       fechaTurno,
@@ -881,7 +884,7 @@ export default function Header() {
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-zinc-200/80 bg-white/80 px-4 backdrop-blur-xl dark:border-zinc-800/80 dark:bg-zinc-950/80 sm:px-6 lg:px-10 xl:px-12 2xl:px-16">
+      <header className="sticky top-0 z-40 border-b border-zinc-200/80 bg-white px-4 dark:border-zinc-800/80 dark:bg-zinc-950 md:bg-white/80 md:backdrop-blur-xl md:dark:bg-zinc-950/80 sm:px-6 lg:px-10 xl:px-12 2xl:px-16">
         <div className="flex h-[72px] w-full items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-3">
             <Link

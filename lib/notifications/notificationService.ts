@@ -17,6 +17,8 @@ export type CrearNotificacionParams = {
   chatId?: string;
   visitanteId?: string;
   url?: string;
+  /** "AAAA-MM-DD": la usa la campana para abrir ese día en la agenda. */
+  fechaTurno?: string;
   metadata?: Record<string, unknown>;
 };
 
@@ -28,6 +30,7 @@ export async function crearNotificacion({
   chatId,
   visitanteId,
   url,
+  fechaTurno,
   metadata,
 }: CrearNotificacionParams) {
   if (!empresaId.trim()) {
@@ -57,6 +60,7 @@ export async function crearNotificacion({
     ...(chatId ? { chatId } : {}),
     ...(visitanteId ? { visitanteId } : {}),
     ...(url ? { url } : {}),
+    ...(fechaTurno ? { fechaTurno } : {}),
     ...(metadata ? { metadata } : {}),
     createdAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp(),

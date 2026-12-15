@@ -5,6 +5,7 @@ import {
 import { FieldValue } from "firebase-admin/firestore";
 
 import { adminDb } from "@/lib/firebaseAdmin";
+import { formatearFechaTurno } from "@/lib/formatoFechaTurno";
 import { enviarPushEmpresa } from "@/lib/notifications/push";
 import { empresaTieneFuncion } from "@/lib/plans/planAccess";
 
@@ -1499,7 +1500,7 @@ export async function POST(
     if (metodoPago === "local" && turnoCreadoId) {
       const urlDestino = `/empresas/${empresaDoc.id}/agenda`;
       const tituloPush = "💈 ¡Nueva reserva (Pago en local)!";
-      const cuerpoPush = `${nombreCliente} reservó ${nombreServicioFinal} para el ${fecha} a las ${hora} hs.`;
+      const cuerpoPush = `${nombreCliente} reservó ${nombreServicioFinal} para el ${formatearFechaTurno(fecha)} a las ${hora} hs.`;
 
       try {
         await empresaRef.collection("notifications").doc().set({
@@ -1508,6 +1509,7 @@ export async function POST(
           titulo: tituloPush,
           descripcion: cuerpoPush,
           url: urlDestino,
+          fechaTurno: fecha,
           leida: false,
           createdAt: FieldValue.serverTimestamp(),
           metadata: {
