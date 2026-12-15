@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, forwardRef, useImperativeHandle } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Html, Line, OrbitControls } from "@react-three/drei";
+import { Line, OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import { REGIONES } from "./argentina-mapa";
 import { COORDENADAS } from "./ciudades-geo";
@@ -234,8 +234,9 @@ function Halo({ x, y, color }: { x: number; y: number; color: string }) {
   );
 }
 
-function Ciudades({ ciudades, origen, destino, modoSeleccionMapa, onSelectCity }: Props) {
-  const [hover, setHover] = useState<string | null>(null);
+type Hover = { hover: string | null; setHover: React.Dispatch<React.SetStateAction<string | null>> };
+
+function Ciudades({ ciudades, origen, destino, modoSeleccionMapa, onSelectCity, hover, setHover }: Props & Hover) {
   const refs = useRef<(THREE.Group | null)[]>([]);
   const controls = useControles();
 
@@ -306,17 +307,6 @@ function Ciudades({ ciudades, origen, destino, modoSeleccionMapa, onSelectCity }
                 <sphereGeometry args={[1, 14, 14]} />
                 <meshBasicMaterial color={color} />
               </mesh>
-              {(esHover || tipo) && (
-                <Html center position={[0, 0, 3.8]} zIndexRange={[20, 0]} style={{ pointerEvents: "none" }}>
-                  <div
-                    className="whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-bold text-white shadow-lg"
-                    style={{ background: tipo === "destino" ? COLOR_DESTINO : tipo === "origen" ? COLOR_ORIGEN : esHover ? colorModo : COLOR_PUNTO }}
-                  >
-                    {tipo === "origen" ? "Origen · " : tipo === "destino" ? "Destino · " : ""}
-                    {c.n}
-                  </div>
-                </Html>
-              )}
             </group>
           </group>
         );
@@ -326,20 +316,6 @@ function Ciudades({ ciudades, origen, destino, modoSeleccionMapa, onSelectCity }
         <Halo key={"halo" + c.n} x={c.x} y={c.y} color={c.n === origen ? COLOR_ORIGEN : COLOR_DESTINO} />
       ))}
 
-      {PRINCIPALES.map((nombre) => {
-        const c = lista.find((l) => l.n === nombre);
-        if (!c || c.n === origen || c.n === destino || c.n === hover) return null;
-        return (
-          <Html key={"rot" + nombre} center position={[c.x, c.y, ALTO + 0.1]} zIndexRange={[10, 0]} style={{ pointerEvents: "none" }}>
-            <div
-              className="-translate-y-4 whitespace-nowrap text-[10px] font-semibold text-slate-600 select-none"
-              style={{ textShadow: "0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff" }}
-            >
-              {nombre === "Salta Capital" ? "Salta" : nombre === "San Carlos de Bariloche" ? "Bariloche" : nombre === "San Salvador de Jujuy" ? "Jujuy" : nombre === "San Miguel de Tucumán" ? "Tucumán" : nombre}
-            </div>
-          </Html>
-        );
-      })}
     </group>
   );
 }
@@ -363,7 +339,28 @@ function Ruta({ origen, destino }: { origen: string; destino: string }) {
   return <Line points={puntos} color={COLOR_ORIGEN} lineWidth={3} />;
 }
 
-function Escena({ apiRef, ...props }: Props & { apiRef: React.MutableRefObject<ApiCamara | null> }) {
+// Etiquetas como HTML común encima del canvas. No se usa <Html> de drei porque crea una raíz
+// de React por etiqueta y en desarrollo tira "Attempted to synchronously unmount a root".
+// Cada frame se proyecta la posición 3D de cada etiqueta a píxeles de pantalla.
+function Proyector({ capaRef }: { capaRef: React.RefObject<HTMLDivElement | null> }) {
+  const controls = useControles();
+  const v = useMemo(() => new THREE.Vector3(), []);
+  useFrame(({ camera, size }) => {
+    const capa = capaRef.current;
+    if (!capa) return;
+    const d = controls ? camera.position.distanceTo(controls.target) : camera.position.length();
+    for (const el of Array.from(capa.children) as HTMLElement[]) {
+      const x = Number(el.dataset.x), y = Number(el.dataset.y), alto = Number(el.dataset.alto);
+      const z = ALTO + (el.dataset.escala ? alto * d * K_PUNTO : alto);
+      v.set(x, z, -y).project(camera); // el mapa está rotado -90° en X: (x, y, z) -> (x, z, -y)
+      el.style.transform = `translate(${((v.x + 1) / 2) * size.width}px, ${((1 - v.y) / 2) * size.height}px) translate(-50%, -50%)`;
+      el.style.visibility = v.z < 1 ? "visible" : "hidden";
+    }
+  });
+  return null;
+}
+
+function Escena({ apiRef, capaRef, ...props }: Props & Hover & { apiRef: React.MutableRefObject<ApiCamara | null>; capaRef: React.RefObject<HTMLDivElement | null> }) {
   return (
     <>
       <ambientLight intensity={1.2} />
@@ -388,12 +385,15 @@ function Escena({ apiRef, ...props }: Props & { apiRef: React.MutableRefObject<A
         screenSpacePanning={false}
       />
       <Camara apiRef={apiRef} />
+      <Proyector capaRef={capaRef} />
     </>
   );
 }
 
 const GloboCeibo = forwardRef<ApiCamara, Props>((props, ref) => {
   const apiRef = useRef<ApiCamara | null>(null);
+  const capaRef = useRef<HTMLDivElement | null>(null);
+  const [hover, setHover] = useState<string | null>(null);
   const [menuAbierto, setMenuAbierto] = useState(false);
   const esOrigen = props.modoSeleccionMapa === "origen";
 
@@ -409,8 +409,40 @@ const GloboCeibo = forwardRef<ApiCamara, Props>((props, ref) => {
   return (
     <div className="relative h-full w-full overflow-hidden rounded-[inherit] bg-gradient-to-b from-sky-50 to-white">
       <Canvas camera={{ position: [0, 9.5, 8.2], fov: 35, near: 0.1, far: 80 }} dpr={[1, 2]}>
-        <Escena {...props} apiRef={apiRef} />
+        <Escena {...props} apiRef={apiRef} capaRef={capaRef} hover={hover} setHover={setHover} />
       </Canvas>
+
+      <div ref={capaRef} className="pointer-events-none absolute inset-0 z-10 overflow-hidden" aria-hidden="true">
+        {PRINCIPALES.filter((n) => COORDENADAS[n] && n !== props.origen && n !== props.destino && n !== hover).map((nombre) => {
+          const p = proyectar(COORDENADAS[nombre][0], COORDENADAS[nombre][1]);
+          return (
+            <div key={"rot" + nombre} data-x={p.x} data-y={p.y} data-alto={0.1} className="absolute left-0 top-0" style={{ visibility: "hidden" }}>
+              <div
+                className="-translate-y-4 whitespace-nowrap text-[10px] font-semibold text-slate-600 select-none"
+                style={{ textShadow: "0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff" }}
+              >
+                {nombre === "Salta Capital" ? "Salta" : nombre === "San Carlos de Bariloche" ? "Bariloche" : nombre === "San Salvador de Jujuy" ? "Jujuy" : nombre === "San Miguel de Tucumán" ? "Tucumán" : nombre}
+              </div>
+            </div>
+          );
+        })}
+        {[...new Set([props.origen, props.destino, hover])].filter((n): n is string => !!n && !!COORDENADAS[n]).map((n) => {
+          const tipo = n === props.origen ? "origen" : n === props.destino ? "destino" : null;
+          const p = proyectar(COORDENADAS[n][0], COORDENADAS[n][1]);
+          const colorModo = props.modoSeleccionMapa === "origen" ? COLOR_ORIGEN : COLOR_DESTINO;
+          return (
+            <div key={"sel" + n} data-x={p.x} data-y={p.y} data-alto={3.8 * (tipo ? 1.9 : 1.6)} data-escala="1" className="absolute left-0 top-0" style={{ visibility: "hidden" }}>
+              <div
+                className="whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-bold text-white shadow-lg"
+                style={{ background: tipo === "destino" ? COLOR_DESTINO : tipo === "origen" ? COLOR_ORIGEN : colorModo }}
+              >
+                {tipo === "origen" ? "Origen · " : tipo === "destino" ? "Destino · " : ""}
+                {n}
+              </div>
+            </div>
+          );
+        })}
+      </div>
 
       {/* Contenedor Superior Único: Sin duplicaciones y texto en minúscula ("origen" / "destino") */}
       <div className="absolute top-3 left-3 right-3 flex items-start justify-between gap-2 z-30 pointer-events-none">

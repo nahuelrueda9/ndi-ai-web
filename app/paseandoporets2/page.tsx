@@ -1,19 +1,22 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import { 
-  Bus, MapPin, Navigation, Calendar, Clock, ChevronRight, ChevronLeft, 
-  Flame, Trophy, MessageCircle, PlaySquare, ExternalLink, Globe2, Sparkles, FolderOpen, Heart, Star, ChevronDown, ArrowRight, CheckCircle2, Users, ArrowUp 
-} from "lucide-react";
+import dynamic from "next/dynamic";
+import { ArrowRight, CheckCircle2, Users } from "lucide-react";
 import { db } from "./firebase";
 import { collection, addDoc, serverTimestamp, query, where, getCountFromServer, onSnapshot, orderBy, limit } from "firebase/firestore";
-import GloboCeibo from "./components/GloboCeibo";
+// three.js pesa mucho: el mapa se carga aparte, sin bloquear el resto de la página.
+const GloboCeibo = dynamic(() => import("./components/GloboCeibo"), {
+  ssr: false,
+  loading: () => <div className="grid place-items-center h-full p2-label">Cargando mapa...</div>,
+});
 import { COORDENADAS } from "./components/ciudades-geo";
-import ETS2SkinHeroClean from "./components/ETS2SkinHeroClean";
 import ETS2Collections from "./components/ETS2Collections";
-import ScrollHero from "./components/ScrollHero";
 import CookieBanner from "./components/CookieBanner";
-import MobileMenu from "./components/MobileMenu";
+import Nav from "./components/Nav";
+import Hero from "./components/Hero";
+import Catalogo from "./components/Catalogo";
+import { fontVars } from "./fonts";
 
 const SINONIMOS_CIUDADES: Record<string, string> = {
   "baires": "Buenos Aires",
@@ -47,7 +50,6 @@ const zonasCeibo = {
       "Chumbicha", "San Martín (Catamarca)", "La Rioja", 
       "Patquía", "Chamical"
     ],
-    empresas: ["Flechabus", "Via Tac/Bariloche", "Balut", "Veloz del Norte", "Andesmar", "Urquiza", "20 de Junio", "El Práctico", "Elijo yo"],
     coords: { x: "42%", y: "15%" }
   },
   "Litoral y Mesopotamia": {
@@ -58,7 +60,6 @@ const zonasCeibo = {
       "Chajarí", "Federación", "Concordia", "San Salvador", "Ubajay", "Colón", 
       "San José", "Concepción del Uruguay", "Gualeguaychú", "Villaguay", "Viale", "Paraná",
     ],
-    empresas: ["Via Tac/Bariloche", "Platabus","20 de Junio","Crucero del Norte", "Crucero del Sur", "Crucero del Este", "Rio Uruguay", "Flechabus", "Singer", "Ersa", "Elijo yo"],
     coords: { x: "74%", y: "24%" }
   },
   "Provincia de Santa Fe": {
@@ -70,7 +71,6 @@ const zonasCeibo = {
       "San Genaro", "Totoras", "San Lorenzo (S.Fe)", "Rosario", "Pérez", 
       "Casilda", "Firmat", "Venado Tuerto", "Rufino"
     ],
-    empresas: ["Chevallier", "El Pulqui", "El Norte/Norte Bis", "Zenit", "Flechabus", "20 de Junio", "La Veloz del Norte", "Balut", "Elijo Yo"],
     coords: { x: "61%", y: "37%" }
   },
   "Provincia de Córdoba": {
@@ -85,7 +85,6 @@ const zonasCeibo = {
       "General Cabrera", "Río Cuarto", "Reduccion", "La Carlota", "Arias", 
       "Sampacho", "Vicuña Mackenna", "Laboulaye"
     ],
-    empresas: ["Buses Lep", "Platabus", "Sierras de Córdoba", "Urquiza", "Fono Bus", "Flechabus", "El Práctico", "20 de Junio", "Balut", "La Veloz del Norte", "Elijo Yo", "Via Tac/Bariloche"],
     coords: { x: "51%", y: "41%" }
   },
   "Cuyo y La Pampa": {
@@ -95,7 +94,6 @@ const zonasCeibo = {
       "Catriló", "Macachín", "General Acha", "Puelches", "Casa de Piedra", 
       "Santa Isabel",
     ],
-    empresas: ["Andesmar", "PlataBus", "Cata Internacional", "Autotransportes San Juan", "Dumascat", "La Union", "Flecha Bus", "Via Tac", "Elijo Yo", "20 de Junio"],
     coords: { x: "36%", y: "46%" }
   },
   "Buenos Aires (Interior y Costa)": {
@@ -114,7 +112,6 @@ const zonasCeibo = {
       "Médanos", "Mayor Buratovich", "Pedro Luro", "Villalonga", "Stroeder", 
       "Carmen de Patagones"
     ],
-    empresas: ["Plusmar", "Cóndor Estrella", "Chevallier", "Tony Tur", "Vía Tac", "Elijo Yo", "Platabus"],
     coords: { x: "69%", y: "58%" }
   },
   "Buenos Aires (AMBA)": {
@@ -125,7 +122,6 @@ const zonasCeibo = {
       "Quilmes", "Florencio Varela", "La Plata", "Coronel Brandsen", 
       "Aeroparque Jorge Newbery", "Buenos Aires"
     ],
-    empresas: ["Chevallier", "Plusmar", "Urquiza", "Flechabus", "Vía Bariloche", "20 de Junio", "Elijo Yo", "Balut", "La Veloz del Norte", "Platabus"],
     coords: { x: "72%", y: "47%" }
   },
   "Patagonia": {
@@ -136,14 +132,12 @@ const zonasCeibo = {
       "Catriel", "Cipolletti", "General Roca", "Villa Regina", 
       "San Carlos de Bariloche"
     ],
-    empresas: ["Vía Bariloche/Tac", "Andesmar", "Chevallier", "Albus", "Flecha Bus", "Don Otto", "Ceferino"],
     coords: { x: "38%", y: "73%" }
   },
   "Uruguay": {
     ciudades: [
       "Fray Bentos", "Mercedes (UY)"
     ],
-    empresas: ["EGA", "Flechabus"],
     coords: { x: "78%", y: "44%" }
   }
 };
@@ -234,7 +228,6 @@ const todasLasCiudades = Object.entries(zonasCeibo)
       return {
         n: nombreCiudad,
         zona,
-        empresas: data.empresas,
         ...(coordenadasMapaPreciso[nombreCiudad] || {
           x: centroX + desplazamiento,
           y: centroY + ((Math.floor(index / 5) % 5) - 2) * 1.15,
@@ -245,22 +238,109 @@ const todasLasCiudades = Object.entries(zonasCeibo)
 
 const listaCiudadesUnicas = Array.from(new Set(todasLasCiudades.map(c => c.n))).sort();
 
-const getEmpresasPorCiudad = (ciudadNombre: string): string[] => {
-  const encontrada = todasLasCiudades.find(c => c.n.toLowerCase() === ciudadNombre.toLowerCase());
-  return encontrada ? encontrada.empresas : ["Flechabus", "Via Tac/Bariloche", "20 de Junio", "Elijo Yo"];
+// Zonas de zonasCeibo que cubre cada empresa. "excepto" = ciudades de esas zonas a las que no llega.
+const NOA = "Noroeste Argentino (NOA)", LIT = "Litoral y Mesopotamia", SF = "Provincia de Santa Fe", CBA = "Provincia de Córdoba",
+  CUYO = "Cuyo y La Pampa", BA = "Buenos Aires (Interior y Costa)", AMBA = "Buenos Aires (AMBA)", PAT = "Patagonia", UY = "Uruguay";
+const NORTE_DE_TUCUMAN = ["San Salvador de Jujuy", "Palpalá", "Perico", "Pampa Blanca", "Salta Capital", "General Güemes", "San José de Metán", "Rosario de la Frontera"];
+const JUJUY = ["San Salvador de Jujuy", "Palpalá", "Perico", "Pampa Blanca"];
+const MISIONES_PASANDO_POSADAS = ["Santa Ana", "San Ignacio", "Jardín América", "Eldorado", "Wanda", "Puerto Iguazú"];
+type Empresa = { n: string; zonas: string[]; excepto?: string[]; turismo?: boolean };
+const TODAS = [NOA, LIT, SF, CBA, CUYO, BA, AMBA, PAT];
+// Para corregir una ruta, cambiá las zonas de esa línea. Las de turismo van a cualquier lado (viajes contratados).
+const EMPRESAS: Empresa[] = [
+  { n: "20 de Junio", zonas: [NOA, LIT, SF, CBA, AMBA] },
+  { n: "Águila Dorada Bis", zonas: [LIT, SF, AMBA], excepto: MISIONES_PASANDO_POSADAS },
+  { n: "Albus/Via Tac", zonas: [CUYO, BA, PAT] },
+  { n: "Alte Brown", zonas: [BA, AMBA] },
+  { n: "Andesmar", zonas: [NOA, SF, CBA, CUYO, BA, AMBA, PAT] },
+  { n: "Autotransporte San Juan", zonas: [SF, CBA, CUYO, BA, AMBA] },
+  { n: "Balut", zonas: [NOA, SF, CBA, AMBA] },
+  { n: "Betel", zonas: [CBA, BA, AMBA] },
+  { n: "Buses Lep", zonas: [SF, CBA] },
+  { n: "Capital del Monte", zonas: [SF, CBA, AMBA] },
+  { n: "Cata Internacional", zonas: [NOA, CUYO, BA, AMBA], excepto: JUJUY },
+  { n: "Ceferino", zonas: [BA, AMBA, PAT] },
+  { n: "Condor Estrella", zonas: [CUYO, BA, AMBA, PAT] },
+  { n: "Coop La Unión Stgo del Estero", zonas: [NOA, SF, CBA, AMBA] },
+  { n: "Costera Criolla", zonas: [BA, AMBA] },
+  { n: "Crucero del Norte", zonas: [LIT, SF, CBA, AMBA] },
+  { n: "Del Sur y Media Agua", zonas: [CUYO] },
+  { n: "Dinamar", zonas: [BA, AMBA] },
+  { n: "Don Otto/Via Tac", zonas: [SF, CBA, BA, AMBA, PAT] },
+  { n: "Dumas Cat", zonas: [CUYO] },
+  { n: "El Águila", zonas: [AMBA, BA, SF] },
+  { n: "El Cometa", zonas: [SF, AMBA] },
+  { n: "El Norte / Norte Bis", zonas: [LIT, SF] },
+  { n: "El Práctico", zonas: [NOA, SF, CBA, AMBA] },
+  { n: "El Pulqui", zonas: [LIT, SF, CBA] },
+  { n: "El Rosarino/Via Tac", zonas: [SF, CBA, AMBA] },
+  { n: "El Santiagueño", zonas: [NOA, SF, CBA, AMBA] },
+  { n: "El Turista", zonas: [CBA, AMBA] },
+  { n: "Encon", zonas: [CBA, LIT, SF, BA, UY] },
+  { n: "ERSA", zonas: [LIT, SF, CBA] },
+  { n: "Etar", zonas: [SF] },
+  { n: "Expreso del Oeste", zonas: [BA, AMBA] },
+  { n: "Flecha Bus", zonas: TODAS },
+  { n: "Fono Bus", zonas: [SF, CBA, AMBA] },
+  { n: "Fredes", zonas: [BA, AMBA, PAT] },
+  { n: "La Unión, Mendoza", zonas: [SF, CBA, CUYO] },
+  { n: "La Veloz del Norte", zonas: [NOA, SF, CBA, AMBA] },
+  { n: "Las Grutas", zonas: [BA, AMBA, PAT] },
+  { n: "M. Horianski", zonas: [LIT] },
+  { n: "Mar Chiquita", zonas: [BA, AMBA] },
+  { n: "Micro", zonas: [SF] },
+  { n: "Nuevo Expreso", zonas: [LIT, AMBA] },
+  { n: "Platabus", zonas: [NOA, SF, CBA, CUYO, BA, AMBA], excepto: NORTE_DE_TUCUMAN },
+  { n: "Plusmar", zonas: [LIT, SF, CBA, BA, AMBA] },
+  { n: "Rapido Tata", zonas: [NOA] },
+  { n: "Río Uruguay", zonas: [LIT, SF, CBA, AMBA] },
+  { n: "Rutatlantica", zonas: [BA, AMBA] },
+  { n: "San José", zonas: [LIT, SF, AMBA] },
+  { n: "San Juan Mar del Plata", zonas: [CUYO, BA, AMBA] },
+  { n: "Sierras Cordobesas", zonas: [SF, CBA, AMBA] },
+  { n: "Sierras de Córdoba", zonas: [SF, CBA, BA, AMBA] },
+  { n: "Silvia", zonas: [SF, AMBA] },
+  { n: "Singer", zonas: [LIT, SF, CBA, AMBA] },
+  { n: "Socasa", zonas: [NOA, CBA] }, // Córdoba, La Rioja, Catamarca
+  { n: "Sol Bus", zonas: [BA, AMBA] },
+  { n: "Tata Rapido", zonas: [NOA] },
+  { n: "Tigre Iguazú/Via Tac", zonas: [LIT, AMBA] },
+  { n: "Tony Tur", zonas: [BA, AMBA] },
+  { n: "Urquiza", zonas: [SF, CBA, BA, AMBA] },
+  { n: "Via Bariloche", zonas: [CUYO, BA, AMBA, PAT] },
+  { n: "Via Tac", zonas: [SF, CBA, CUYO, AMBA, PAT] },
+  { n: "Vosa", zonas: [LIT, SF, AMBA] },
+  { n: "Zenit", zonas: [SF, CBA, AMBA] },
+  ...["Cita S.R.L", "Coop Tal", "Costa Viajes", "El Rayo", "Galvense", "Gatti", "Giovanelli Tours", "Gonzal Bus", "Ilusiones",
+    "Itinerarios", "Katyana", "Laguna Paiva", "Lauti", "Ludimar", "Nexo", "Nueva Asenjo", "Pedraza", "Ray Bus", "RolsoBus",
+    "San Carlos", "Serrano", "Shalom", "Surcante", "TAS"].map(n => ({ n, zonas: [], turismo: true })),
+];
+
+const zonaDe = (ciudad: string) => todasLasCiudades.find(c => c.n === ciudad)?.zona;
+const llegaA = (e: Empresa, ciudad: string) => {
+  const zona = zonaDe(ciudad);
+  return !zona || (e.zonas.includes(zona) && !e.excepto?.includes(ciudad));
 };
 
-function Reveal({ children, className = "", delay = 0 }: { children: React.ReactNode; className?: string; delay?: number }) {
+// Se muestran todas; las que unen origen y destino van primero y marcadas.
+const REGULARES = EMPRESAS.filter(e => !e.turismo);
+const TURISMO = EMPRESAS.filter(e => e.turismo).map(e => e.n);
+const hacenLaRuta = (origen: string, destino: string) =>
+  new Set(REGULARES.filter(e => llegaA(e, origen) && llegaA(e, destino)).map(e => e.n));
+
+// Sigla y color de la insignia de cada empresa (siempre el mismo color para la misma empresa).
+const siglaEmpresa = (n: string) =>
+  n.split(/[\s/,.-]+/).filter(w => w.length > 2 || /\d/.test(w)).slice(0, 2).map(w => w[0]).join("").toUpperCase() || n[0].toUpperCase();
+const COLORES_EMPRESA = [["#12263a", "#cfe3f4"], ["#75aadb", "#12263a"], ["#f2b33d", "#12263a"], ["#c0392b", "#fff"], ["#2e8b57", "#fff"], ["#6c4fa3", "#fff"], ["#d9822b", "#fff"], ["#1f6f8b", "#fff"]];
+const colorEmpresa = (n: string) => COLORES_EMPRESA[[...n].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % COLORES_EMPRESA.length];
+
+function Reveal({ children, className = "" }: { children: React.ReactNode; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      setVisible(true);
-      return;
-    }
     const io = new IntersectionObserver(([entry]) => {
       if (entry.isIntersecting) { setVisible(true); io.disconnect(); }
     }, { threshold: 0.12 });
@@ -268,17 +348,20 @@ function Reveal({ children, className = "", delay = 0 }: { children: React.React
     return () => io.disconnect();
   }, []);
 
-  return (
-    <div ref={ref} className={`transition-all duration-700 ease-out ${visible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-6"} ${className}`}>
-      {children}
-    </div>
-  );
+  return <div ref={ref} className={`p2-reveal ${visible ? "is-in" : ""} ${className}`}>{children}</div>;
 }
 
+const normalizar = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+
+const buscarCiudad = (texto: string): string => {
+  const limpio = normalizar(texto);
+  return SINONIMOS_CIUDADES[limpio] || listaCiudadesUnicas.find(c => normalizar(c) === limpio) || "";
+};
+
+// Miniaturas de YouTube: "mq" (320px) para la lista, "maxres" para el destacado.
+const ytThumb = (url: string, q: "mq" | "hq" | "maxres") => url.replace(/\/(maxres|sd|hq|mq)?default\.jpg/, `/${q}default.jpg`);
+
 export default function Page() {
-  const [loading, setLoading] = useState(true);
-  const [loadingProgress, setLoadingProgress] = useState(0);
-  const [showNavbar, setShowNavbar] = useState(false);
 
   const [isSubscriber, setIsSubscriber] = useState(false);
   const [verificando, setVerificando] = useState(false);
@@ -286,6 +369,8 @@ export default function Page() {
   const [origen, setOrigen] = useState("");
   const [destino, setDestino] = useState("");
   const [empresa, setEmpresa] = useState("");
+  const [buscaEmpresa, setBuscaEmpresa] = useState("");
+  const [tabEmpresa, setTabEmpresa] = useState<"regular" | "turismo">("regular");
   
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [boletoConfirmado, setBoletoConfirmado] = useState<number | null>(null);
@@ -295,10 +380,8 @@ export default function Page() {
   const [viajesEnVivo, setViajesEnVivo] = useState<Array<{ id: string; origen: string; destino: string; empresa: string; usuario: string; estado?: string }>>([]);
   const [rankingEmpresas, setRankingEmpresas] = useState<Array<[string, number]>>([]);
 
-  const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   const mapApiRef = useRef<any>(null);
-  const videosSectionRef = useRef<HTMLDivElement>(null);
 
   const enfocarCiudadEnMapa = (nombreCiudad: string) => {
     const coords = COORDENADAS[nombreCiudad];
@@ -306,36 +389,6 @@ export default function Page() {
       mapApiRef.current.ir(coords[0], coords[1], 2.2);
     }
   };
-
-  useEffect(() => {
-    let current = 0;
-    const interval = setInterval(() => {
-      current += 3;
-      if (current >= 100) {
-        current = 100;
-        clearInterval(interval);
-        setTimeout(() => setLoading(false), 400);
-      }
-      setLoadingProgress(current);
-    }, 70);
-    return () => clearInterval(interval);
-  }, []);
-
-  useEffect(() => {
-    const handleScroll = () => {
-      if (!videosSectionRef.current) return;
-      const rect = videosSectionRef.current.getBoundingClientRect();
-      if (rect.top <= 150) {
-        setShowNavbar(true);
-      } else {
-        setShowNavbar(false);
-      }
-    };
-
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    handleScroll();
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
 
   useEffect(() => {
     try {
@@ -412,7 +465,8 @@ export default function Page() {
             const titulo = (v.titulo || "").toLowerCase();
             return !titulo.includes("#shorts") && !titulo.includes("#short") && !titulo.includes("shorts");
           }).slice(0, 5);
-          if (soloLargos.length > 0) setVideosYoutube(soloLargos);
+          // La API trae pocos: se completan con los de la lista fija (sin repetir) para llenar la fila.
+          if (soloLargos.length > 0) setVideosYoutube((prev) => [...soloLargos, ...prev.filter((p) => !soloLargos.some((v: { link: string }) => v.link === p.link))].slice(0, 8));
         }
       } catch (error) { console.error("Error al obtener videos:", error); }
     }
@@ -428,7 +482,18 @@ export default function Page() {
   }, [videosYoutube.length]);
 
   const videoActual = videosYoutube[currentVideoIndex] || videosYoutube[0];
-  const empresasDisponibles = getEmpresasPorCiudad(origen);
+  const rutaLista = listaCiudadesUnicas.includes(origen) && listaCiudadesUnicas.includes(destino);
+  const deLaRuta = rutaLista ? hacenLaRuta(origen, destino) : new Set<string>();
+  const coincide = (n: string) => normalizar(n).includes(normalizar(buscaEmpresa));
+  const regularesVisibles = REGULARES.map(e => e.n).filter(coincide);
+  const gruposEmpresa: Array<[string, string[]]> = tabEmpresa === "turismo"
+    ? [["", TURISMO.filter(coincide)]]
+    : rutaLista
+      ? [["Hacen este viaje", regularesVisibles.filter(n => deLaRuta.has(n))], ["Otras empresas", [...regularesVisibles.filter(n => !deLaRuta.has(n)), "Elijo Yo"].filter(coincide)]]
+      : [["", [...regularesVisibles, "Elijo Yo"].filter(coincide)]];
+  const cuentaRegular = regularesVisibles.length + (coincide("Elijo Yo") ? 1 : 0);
+  const cuentaTurismo = TURISMO.filter(coincide).length;
+  const empresaOk = empresa;
 
   const handleVerificarSuscripcion = () => {
     setVerificando(true);
@@ -459,537 +524,361 @@ export default function Page() {
     }
   };
 
-  const faqList = [
-    {
-      q: "¿Cómo funciona la Boletería Interactiva?",
-      a: "Podés tocar directamente las ciudades en el mapa 3D o escribir los nombres en los campos de origen y destino (reconoce sin tildes y abreviaturas). Al completar los datos, confirmás tu viaje para sumarlo en tiempo real a la fila de la comunidad."
-    },
-    {
-      q: "¿De dónde se obtienen los mapas y mods?",
-      a: "Utilizamos mapas y rutas oficiales de Argentina muy populares en la comunidad de simuladores (como Mapa Ceibo y Argenmap), optimizados para garantizar larga distancia y realismo puro."
-    },
-    {
-      q: "¿Cómo participo del Muro del Pasajero Estelar?",
-      a: "Cada mes destacamos a los seguidores más activos que dejan su me gusta, participan en el chat y acompañan permanentemente en los directos de YouTube, Instagram, TikTok y Facebook."
-    },
-    {
-      q: "¿Puedo encargar skins o diseños personalizados?",
-      a: "¡Sí! Todo el diseño visual, desarrollo de la plataforma y branding está a cargo de NDI | Diseño & Web. Podes consultar por trabajos profesionales en www.ndiweb.com."
-    }
+  const iconos = {
+    youtube: "M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z",
+    instagram: "M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z",
+    tiktok: "M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z",
+    facebook: "M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z",
+  };
+  const redes = [
+    { href: "https://www.youtube.com/@paseandoporets2", label: "YouTube", d: iconos.youtube },
+    { href: "https://instagram.com/paseandoporets2", label: "Instagram", d: iconos.instagram },
+    { href: "https://tiktok.com/@paseandoporets2", label: "TikTok", d: iconos.tiktok },
+    { href: "https://www.facebook.com/paseandoporets2", label: "Facebook", d: iconos.facebook },
   ];
 
+  // En Firebase: "pendiente" = en fila; "hecho"/"realizado"/"completado" = hecho; cualquier otro valor (ej. "cancelado") = no se hará.
+  const estadoDe = (v: { estado?: string }) => (v.estado || "pendiente").trim().toLowerCase();
+  const pendientes = viajesEnVivo.filter(v => estadoDe(v) === "pendiente");
+  const hechos = viajesEnVivo.filter(v => ["hecho", "realizado", "completado"].includes(estadoDe(v)));
+  const noSeHaran = viajesEnVivo.filter(v => !pendientes.includes(v) && !hechos.includes(v));
+
   return (
-    <div className="min-h-screen bg-white text-slate-900 flex flex-col selection:bg-[#75AADB] selection:text-white w-full overflow-x-clip relative">
-      
-      <head>
-        <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet" />
-      </head>
+    <div className={`p2 ${fontVars}`}>
+      <Nav />
+      <Hero />
 
-      {loading && (
-        <div className="fixed inset-0 z-50 bg-white flex flex-col items-center justify-center p-6">
-          <div className="max-w-md w-full flex flex-col items-center">
-            <h2 className="titulo-seccion text-slate-900 text-2xl mb-12 text-center">Bienvenidos</h2>
-            <div className="w-full relative pt-4 pb-2">
-              <div className="absolute -top-7 transition-all duration-75 ease-out z-20" style={{ left: `calc(${loadingProgress}% - 45px)` }}>
-                <img src="/rio-uruguay.png" alt="Colectivo" className="w-24 h-auto object-contain" />
-              </div>
-              <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden border border-slate-200 relative">
-                <div className="bg-[#75AADB] h-full transition-all duration-75 ease-out rounded-full" style={{ width: `${loadingProgress}%` }}></div>
-              </div>
-            </div>
-            <div className="mt-6 text-slate-400 font-mono font-medium text-xs tracking-widest uppercase">{loadingProgress}% cargando ruta...</div>
-          </div>
+      {/* ACERCA DEL CANAL */}
+      <section className="p2-sec p2-light p2-about" id="canal">
+        <p className="p2-label" style={{ margin: "0 0 48px" }}>Acerca del canal</p>
+        <Reveal>
+          <p className="p2-about__text">Rutas argentinas, colectivos de larga distancia y una comunidad que elige el próximo viaje.</p>
+        </Reveal>
+        <Reveal>
+          <p className="p2-about__more">Manejo por el <strong>Mapa Ceibo</strong> en Euro Truck Simulator 2. Vos elegís el origen, el destino y la empresa en la boletería, y el viaje sale en video.</p>
+        </Reveal>
+      </section>
+
+      <div className="p2-band" aria-hidden="true">
+        <div className="p2-band__track">
+          {[0, 1].map(k => (
+            <React.Fragment key={k}>
+              {["Mapa Ceibo", "Larga distancia", "Rutas argentinas", "Skins propias", "Comunidad", "Boletería en vivo"].map(t => <span key={t}>{t}</span>)}
+            </React.Fragment>
+          ))}
         </div>
-      )}
-
-{/* BARRA DE NAVEGACIÓN FLOTANTE */}
-<header className={`fixed top-0 left-0 right-0 z-40 w-full bg-white/95 backdrop-blur-md border-b border-slate-200/85 shadow-md px-4 sm:px-6 py-3 flex items-center justify-between transition-all duration-500 ease-out ${showNavbar ? 'opacity-100 translate-y-0 pointer-events-auto' : 'opacity-0 -translate-y-full pointer-events-none'}`}>
-  
-  <a href="#" className="flex items-center gap-2.5 text-black font-black text-xs sm:text-sm tracking-tight truncate">
-    <img src="/logo.png" alt="Logo" className="w-8 h-8 sm:w-9 sm:h-9 object-contain rounded-xl shadow-sm shrink-0" />
-    <span className="titulo-card text-black text-xs sm:text-sm tracking-wide truncate">Paseando por ETS 2</span>
-  </a>
-
-  <nav className="hidden md:flex items-center gap-1 bg-slate-100/80 p-1 rounded-2xl border border-slate-200">
-    <a href="#boleteria" className="px-4 py-2 text-xs font-bold text-slate-700 hover:text-black hover:bg-white rounded-xl transition-all">Boletería</a>
-    <a href="#catalogo" className="px-4 py-2 text-xs font-bold text-slate-700 hover:text-black hover:bg-white rounded-xl transition-all">Catálogo</a>
-    <a href="#colecciones" className="px-4 py-2 text-xs font-bold text-slate-700 hover:text-black hover:bg-white rounded-xl transition-all">Colección</a>
-    <a href="#fila-pasajes" className="px-4 py-2 text-xs font-bold text-slate-700 hover:text-black hover:bg-white rounded-xl transition-all">Comunidad</a>
-  </nav>
-
-  <div className="flex items-center gap-2 sm:gap-3">
-    <MobileMenu />
-    <div className="hidden sm:flex items-center gap-2 pl-2 border-l border-slate-200">
-      <a href="https://www.youtube.com/@paseandoporets2" target="_blank" rel="noopener noreferrer" className="p-2 text-slate-600 hover:text-red-500 transition-colors" title="YouTube">
-        <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg>
-      </a>
-      <a href="https://instagram.com/paseandoporets2" target="_blank" rel="noopener noreferrer" className="p-2 text-slate-600 hover:text-pink-500 transition-colors" title="Instagram">
-        <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z"/></svg>
-      </a>
-      <a href="https://tiktok.com/@paseandoporets2" target="_blank" rel="noopener noreferrer" className="p-2 text-slate-600 hover:text-cyan-500 transition-colors" title="TikTok">
-        <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z"/></svg>
-      </a>
-      <a href="https://www.facebook.com/paseandoporets2" target="_blank" rel="noopener noreferrer" className="p-2 text-slate-600 hover:text-blue-600 transition-colors" title="Facebook">
-        <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
-      </a>
-    </div>
-  </div>
-</header>
-
-      <div className="w-full pt-2 sm:pt-4">
-        <ScrollHero />
       </div>
 
-      <div className="w-full max-w-4xl mx-auto px-4 py-4 sm:py-6 flex flex-col gap-8 relative z-20 bg-white">
-        <main className="flex flex-col gap-8 w-full mx-auto">
+      {/* VIDEOS */}
+      <section className="p2-sec p2-light" id="videos">
+        <div className="p2-wrap">
+          <div className="p2-head">
+            <h2 className="p2-title">Últimos videos</h2>
+            <p className="p2-sub">Los viajes más nuevos del canal de YouTube.</p>
+          </div>
+          <Reveal>
+            <a href={videoActual.link} target="_blank" rel="noopener noreferrer" className="p2-video">
+              <img src={ytThumb(videoActual.miniatura, "maxres")} alt="" onError={(e) => { e.currentTarget.src = ytThumb(videoActual.miniatura, "hq"); }} />
+              <span className="p2-video__info">
+                <span className="p2-tag">Nuevo video</span>
+                <span className="p2-video__name">{videoActual.titulo}</span>
+              </span>
+            </a>
+            <div className="p2-thumbs">
+              {videosYoutube.map((v, i) => (
+                <button key={v.link} className="p2-thumb" aria-current={i === currentVideoIndex} aria-label={v.titulo} onClick={() => setCurrentVideoIndex(i)}>
+                  <img src={ytThumb(v.miniatura, "mq")} alt="" loading="lazy" />
+                </button>
+              ))}
+            </div>
+          </Reveal>
+          <div className="p2-socials">
+            {redes.map(r => (
+              <a key={r.label} className="p2-btn" href={r.href} target="_blank" rel="noopener noreferrer">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d={r.d} /></svg> {r.label}
+              </a>
+            ))}
+          </div>
+        </div>
+      </section>
 
-          <div ref={videosSectionRef}>
-            <Reveal>
-              <section className="flex flex-col w-full items-center">
-                <div className="flex items-center justify-center mb-4 gap-2 w-full">
-                  <h2 className="titulo-seccion flex items-center justify-center gap-2 text-black text-center">
-                    <PlaySquare className="w-6 h-6 text-red-500 shrink-0" /> 
-                    <span>ÚLTIMOS VIDEOS EN YOUTUBE</span>
-                  </h2>
-                </div>
-                <div className="w-full relative">
-                  <a href={videoActual.link} target="_blank" rel="noopener noreferrer" className="aspect-video w-full rounded-2xl md:rounded-3xl overflow-hidden relative block group shadow-md">
-                    <div className="absolute inset-0 bg-cover bg-center transition-transform duration-700 group-hover:scale-105" style={{ backgroundImage: `url('${videoActual.miniatura.replace('hqdefault.jpg', 'maxresdefault.jpg').replace('sddefault.jpg', 'maxresdefault.jpg')}')` }}></div>
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent"></div>
-                    <div className="absolute top-3 left-3 md:top-6 md:left-6 z-10">
-                      <span className="eyebrow-badge inline-block bg-[#75AADB] text-white px-2.5 py-0.5 md:px-4 md:py-1.5 rounded-lg md:rounded-xl">NUEVOS VIDEOS</span>
-                    </div>
-                    <div className="absolute bottom-0 left-0 right-0 p-3 sm:p-5 md:p-8">
-                      <h3 className="titulo-card text-white md:text-2xl leading-snug line-clamp-2">{videoActual.titulo}</h3>
-                    </div>
-                  </a>
-                  <div className="absolute top-4 right-4 flex items-center gap-1.5 z-20 bg-black/40 backdrop-blur-md p-1.5 rounded-2xl border border-white/10">
-                    <button onClick={() => setCurrentVideoIndex((prev) => (prev - 1 + videosYoutube.length) % videosYoutube.length)} className="bg-white/90 hover:bg-white text-black p-2 rounded-xl transition-all cursor-pointer shadow-sm">
-                      <ChevronLeft className="w-4 h-4 stroke-[3]" />
-                    </button>
-                    <button onClick={() => setCurrentVideoIndex((prev) => (prev + 1) % videosYoutube.length)} className="bg-white/90 hover:bg-white text-black p-2 rounded-xl transition-all cursor-pointer shadow-sm">
-                      <ChevronRight className="w-4 h-4 stroke-[3]" />
-                    </button>
-                  </div>
-                </div>
-              </section>
-            </Reveal>
+      {/* BOLETERÍA */}
+      <section className="p2-sec p2-soft" id="boleteria">
+        <div className="p2-wrap" style={{ display: "grid", gap: 24 }}>
+          <div className="p2-head" style={{ marginBottom: 8 }}>
+            <p className="p2-label" style={{ margin: 0 }}>Centro de operaciones · Argentina</p>
+            <h2 className="p2-title">Boletería</h2>
+            <p className="p2-sub">Elegí origen y destino tocando el mapa o escribiendo abajo.</p>
           </div>
 
-          <Reveal>
-            <section className="flex flex-row gap-2 w-full">
-              <a href="https://www.youtube.com/@paseandoporets2" target="_blank" rel="noopener noreferrer" className="flex-1 bg-slate-50 border border-slate-200 hover:border-red-500 py-2.5 px-1 rounded-2xl flex flex-col items-center text-center transition-all shadow-sm hover:scale-[1.02]">
-                <svg className="w-4 h-4 sm:w-5 sm:h-5 text-red-500 fill-current mb-1" viewBox="0 0 24 24"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg>
-                <h4 className="eyebrow-badge text-black truncate w-full">Suscribete</h4>
-              </a>
-              <a href="https://instagram.com/paseandoporets2" target="_blank" rel="noopener noreferrer" className="flex-1 bg-slate-50 border border-slate-200 hover:border-pink-500 py-2.5 px-1 rounded-2xl flex flex-col items-center text-center transition-all shadow-sm hover:scale-[1.02]">
-                <svg className="w-4 h-4 sm:w-5 sm:h-5 text-pink-500 fill-current mb-1" viewBox="0 0 24 24"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z"/></svg>
-                <h4 className="eyebrow-badge text-black truncate w-full">Seguime</h4>
-              </a>
-              <a href="https://tiktok.com/@paseandoporets2" target="_blank" rel="noopener noreferrer" className="flex-1 bg-slate-50 border border-slate-200 hover:border-cyan-500 py-2.5 px-1 rounded-2xl flex flex-col items-center text-center transition-all shadow-sm hover:scale-[1.02]">
-                <svg className="w-4 h-4 sm:w-5 sm:h-5 text-cyan-500 fill-current mb-1" viewBox="0 0 24 24"><path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z"/></svg>
-                <h4 className="eyebrow-badge text-black truncate w-full">Seguime</h4>
-              </a>
-              <a href="https://www.facebook.com/paseandoporets2" target="_blank" rel="noopener noreferrer" className="flex-1 bg-slate-50 border border-slate-200 hover:border-blue-600 py-2.5 px-1 rounded-2xl flex flex-col items-center text-center transition-all shadow-sm hover:scale-[1.02]">
-                <svg className="w-4 h-4 sm:w-5 sm:h-5 text-blue-600 fill-current mb-1" viewBox="0 0 24 24"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
-                <h4 className="eyebrow-badge text-black truncate w-full">Seguime</h4>
-              </a>
-            </section>
-          </Reveal>
+          <div style={{ textAlign: "center" }}>
+            <div className="p2-toggle" role="group" aria-label="Qué elegís en el mapa">
+              <button type="button" aria-pressed={modoSeleccionMapa === "origen"} onClick={() => setModoSeleccionMapa("origen")}>Origen {origen ? `· ${origen}` : ""}</button>
+              <button type="button" aria-pressed={modoSeleccionMapa === "destino"} onClick={() => setModoSeleccionMapa("destino")}>Destino {destino ? `· ${destino}` : ""}</button>
+            </div>
+          </div>
 
-          <Reveal>
-            <section id="boleteria" className="bg-white text-slate-900 p-4 sm:p-6 md:p-10 rounded-3xl border border-slate-200 relative overflow-hidden flex flex-col gap-6 shadow-sm w-full">
-              <div className="text-center relative z-10">
-                <div className="eyebrow-badge inline-flex items-center gap-1.5 bg-[#75AADB]/10 text-[#75AADB] border border-[#75AADB]/20 px-3.5 py-1.5 rounded-full mb-2">
-                  <Globe2 className="w-3.5 h-3.5" /> Centro de Operaciones y Rutas - Argentina
-                </div>
-                <h3 className="titulo-seccion text-black mb-1.5">Boletería Paseando por ETS 2</h3>
-                <p className="text-slate-600 text-[11px] sm:text-xs md:text-sm max-w-xl mx-auto">Seleccioná tu origen y destino tocando el mapa o escribiendo abajo.</p>
+          <div className="p2-map">
+            <GloboCeibo
+              ref={mapApiRef}
+              ciudades={todasLasCiudades}
+              origen={origen}
+              destino={destino}
+              modoSeleccionMapa={modoSeleccionMapa}
+              onSelectCity={(ciudad: string) => {
+                if (modoSeleccionMapa === "origen") {
+                  setOrigen(ciudad);
+                  setEmpresa("");
+                  if (ciudad === destino) setDestino("");
+                } else {
+                  setDestino(ciudad);
+                }
+                enfocarCiudadEnMapa(ciudad);
+              }}
+            />
+          </div>
 
-                <div className="flex flex-row justify-center gap-2 mt-3">
-                  <button type="button" onClick={() => setModoSeleccionMapa("origen")} className={`flex-1 sm:flex-none px-3 sm:px-5 py-2 text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 rounded-2xl border ${modoSeleccionMapa === "origen" ? "bg-[#75AADB] text-white border-[#75AADB] shadow-md" : "bg-slate-100 text-slate-700 border-slate-200"}`}>
-                    <MapPin className="w-3.5 h-3.5" /> <span className="truncate">Origen {origen ? `(${origen})` : ""}</span>
-                  </button>
-                  <button type="button" onClick={() => setModoSeleccionMapa("destino")} className={`flex-1 sm:flex-none px-3 sm:px-5 py-2 text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 rounded-2xl border ${modoSeleccionMapa === "destino" ? "bg-red-500 text-white border-red-500 shadow-md" : "bg-slate-100 text-slate-700 border-slate-200"}`}>
-                    <MapPin className="w-3.5 h-3.5" /> <span className="truncate">Destino {destino ? `(${destino})` : ""}</span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="relative h-[480px] sm:h-[550px] w-full overflow-hidden rounded-2xl sm:rounded-3xl border border-slate-200 bg-sky-50 md:h-[720px] shadow-inner">
-                <GloboCeibo
-                  ref={mapApiRef}
-                  ciudades={todasLasCiudades}
-                  origen={origen}
-                  destino={destino}
-                  modoSeleccionMapa={modoSeleccionMapa}
-                  onSelectCity={(ciudad) => {
-                    if (modoSeleccionMapa === "origen") {
-                      setOrigen(ciudad);
-                      setEmpresa("");
-                      if (ciudad === destino) setDestino("");
-                    } else {
-                      setDestino(ciudad);
-                    }
-                    enfocarCiudadEnMapa(ciudad);
-                  }}
-                />
-              </div>
-
-              <div className="bg-slate-50 border border-slate-200 p-4 sm:p-6 rounded-2xl sm:rounded-3xl">
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
-                  <div className="flex flex-col gap-1 relative">
-                    <label className="text-[11px] sm:text-xs font-semibold text-slate-700 flex items-center gap-1.5">
-                      <MapPin className="w-3.5 h-3.5 text-[#75AADB]" /> Origen
-                    </label>
-                    <input 
-                      type="text" 
-                      placeholder="Ej: Jujuy, baires, america..." 
-                      className="w-full bg-white border border-slate-300 text-black p-3 rounded-2xl text-xs sm:text-sm outline-none font-bold shadow-sm focus:border-[#75AADB]"
-                      value={origen}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setOrigen(val);
-
-                        const limpio = val.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
-                        let encontrada = SINONIMOS_CIUDADES[limpio];
-
-                        if (!encontrada) {
-                          encontrada = listaCiudadesUnicas.find(
-                            c => c.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "") === limpio
-                          ) || "";
-                        }
-
-                        if (encontrada) {
-                          setOrigen(encontrada);
-                          setEmpresa("");
-                          if (encontrada === destino) setDestino("");
-                          enfocarCiudadEnMapa(encontrada);
-                        }
-                      }}
-                      list="ciudades-origen-sugerencias"
-                    />
-                    <datalist id="ciudades-origen-sugerencias">
-                      {listaCiudadesUnicas.map((c) => (<option key={c} value={c} />))}
-                    </datalist>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="p2-field">
+              <label className="p2-label" htmlFor="p2-origen">Origen</label>
+              <input
+                id="p2-origen"
+                type="text"
+                placeholder="Ej: Jujuy, baires, america..."
+                className="p2-input"
+                value={origen}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setOrigen(val);
+                  const encontrada = buscarCiudad(val);
+                  if (encontrada) {
+                    setOrigen(encontrada);
+                    setEmpresa("");
+                    if (encontrada === destino) setDestino("");
+                    enfocarCiudadEnMapa(encontrada);
+                  }
+                }}
+                list="ciudades-sugerencias"
+              />
+            </div>
+            <div className="p2-field">
+              <label className="p2-label" htmlFor="p2-destino">Destino</label>
+              <input
+                id="p2-destino"
+                type="text"
+                placeholder="Ej: bariloche, salta, america..."
+                className="p2-input"
+                value={destino}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setDestino(val);
+                  const encontrada = buscarCiudad(val);
+                  if (encontrada) {
+                    setDestino(encontrada);
+                    enfocarCiudadEnMapa(encontrada);
+                  }
+                }}
+                list="ciudades-sugerencias"
+              />
+            </div>
+            <div className="p2-field md:col-span-2">
+              <label className="p2-label" htmlFor="p2-empresa">Empresa{empresaOk ? ` · ${empresaOk}` : ""}</label>
+              <div className="p2-emp">
+                <div className="p2-emp__top">
+                  <div className="p2-emp__tabs" role="tablist" aria-label="Tipo de empresa">
+                    {([["regular", "Línea regular", cuentaRegular], ["turismo", "Turismo", cuentaTurismo]] as const).map(([k, t, n]) => (
+                      <button key={k} type="button" role="tab" aria-selected={tabEmpresa === k} onClick={() => setTabEmpresa(k)}>
+                        {t} <span>{n}</span>
+                      </button>
+                    ))}
                   </div>
-
-                  <div className="flex flex-col gap-1 relative">
-                    <label className="text-[11px] sm:text-xs font-semibold text-slate-700 flex items-center gap-1.5">
-                      <MapPin className="w-3.5 h-3.5 text-red-500" /> Destino
-                    </label>
-                    <input 
-                      type="text" 
-                      placeholder="Ej: bariloche, salta, america..." 
-                      className="w-full bg-white border border-slate-300 text-black p-3 rounded-2xl text-xs sm:text-sm outline-none font-bold shadow-sm focus:border-red-500"
-                      value={destino}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setDestino(val);
-
-                        const limpio = val.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
-                        let encontrada = SINONIMOS_CIUDADES[limpio];
-
-                        if (!encontrada) {
-                          encontrada = listaCiudadesUnicas.find(
-                            c => c.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "") === limpio
-                          ) || "";
-                        }
-
-                        if (encontrada) {
-                          setDestino(encontrada);
-                          enfocarCiudadEnMapa(encontrada);
-                        }
-                      }}
-                      list="ciudades-destino-sugerencias"
-                    />
-                    <datalist id="ciudades-destino-sugerencias">
-                      {listaCiudadesUnicas.map((c) => (<option key={c} value={c} />))}
-                    </datalist>
-                  </div>
-
-                  <div className="flex flex-col gap-1">
-                    <label className="text-[11px] sm:text-xs font-semibold text-slate-700 flex items-center gap-1.5">
-                      <Bus className="w-3.5 h-3.5 text-amber-500" /> Empresa
-                    </label>
-                    <select className="w-full bg-white border border-slate-300 text-black p-3 rounded-2xl text-xs sm:text-sm outline-none cursor-pointer font-bold shadow-sm" value={empresa} onChange={(e) => setEmpresa(e.target.value)} disabled={!origen}>
-                      <option value="" disabled>Seleccioná empresa...</option>
-                      {empresasDisponibles.map((emp) => (<option key={emp} value={emp}>{emp}</option>))}
-                    </select>
+                  <div className="p2-emp__search">
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="7" cy="7" r="5" /><path d="m11 11 3.5 3.5" /></svg>
+                    <input id="p2-empresa" type="search" autoComplete="off" placeholder="Buscá tu empresa..." value={buscaEmpresa} onChange={(e) => setBuscaEmpresa(e.target.value)} />
                   </div>
                 </div>
+                <div className="p2-emp__grid" role="tabpanel">
+                  {gruposEmpresa.map(([titulo, lista]) => lista.length > 0 && (
+                    <React.Fragment key={titulo || "todas"}>
+                      {titulo && <p className="p2-emp__sep"><span>{titulo}</span><i>{lista.length}</i></p>}
+                      {lista.map((n) => {
+                        const [fondo, letra] = colorEmpresa(n);
+                        const libre = n === "Elijo Yo";
+                        return (
+                          <button key={n} type="button" className={`p2-boleto${libre ? " p2-boleto--libre" : ""}`} aria-pressed={empresaOk === n} onClick={() => setEmpresa(n)}>
+                            <span className="p2-boleto__talon" style={{ background: libre ? "var(--sol)" : fondo, color: libre ? "var(--oscuro)" : letra }}>{libre ? "?" : siglaEmpresa(n)}</span>
+                            <span className="p2-boleto__txt">
+                              <b>{n}</b>
+                              <small className={deLaRuta.has(n) ? "es-ruta" : ""}>
+                                {libre ? "La elegís vos en el video" : tabEmpresa === "turismo" ? "Turismo · Chárter" : deLaRuta.has(n) ? "✓ Hace esta ruta" : "Línea regular"}
+                              </small>
+                            </span>
+                            <span className="p2-boleto__sello" aria-hidden="true">Elegida</span>
+                          </button>
+                        );
+                      })}
+                    </React.Fragment>
+                  ))}
+                  {gruposEmpresa.every(([, l]) => l.length === 0) && <p className="p2-emp__nada">No encontramos ninguna empresa con ese nombre.</p>}
+                </div>
               </div>
+            </div>
+            <datalist id="ciudades-sugerencias">
+              {listaCiudadesUnicas.map((c) => (<option key={c} value={c} />))}
+            </datalist>
+          </div>
 
-            {origen && destino && empresa ? (
+          <div style={{ maxWidth: 620, margin: "0 auto", width: "100%" }}>
+            {rutaLista && empresaOk ? (
               !isSubscriber ? (
-                <div className="bg-slate-50 p-6 rounded-2xl border border-slate-200 text-center max-w-xl mx-auto animate-fadeIn w-full shadow-sm">
-                  <Users className="w-10 h-10 text-[#75AADB] mx-auto mb-2.5" />
-                  <h3 className="titulo-card text-black mb-1.5">¡Ruta lista! Suscribite al canal para continuar</h3>
-                  <p className="text-[11px] sm:text-xs text-slate-500 mb-3.5">Para confirmar tu pasaje en la fila de suscriptores, debés estar suscripto a Paseando por ETS 2.</p>
-                  <button type="button" onClick={handleVerificarSuscripcion} disabled={verificando} className="w-full bg-black text-white border border-black hover:bg-slate-800 font-bold py-3 px-5 rounded-xl transition-all cursor-pointer disabled:opacity-50 text-xs sm:text-sm shadow-md">
-                    {verificando ? "Verificando suscripción..." : "Suscribirme y Verificar en YouTube"}
+                <div className="p2-card" style={{ textAlign: "center", display: "grid", gap: 12 }}>
+                  <Users className="w-9 h-9 mx-auto" />
+                  <h3 style={{ fontFamily: "var(--f-sans)", fontWeight: 600, fontSize: "1.3rem", margin: 0 }}>¡Ruta lista! Suscribite para continuar</h3>
+                  <p style={{ margin: 0, opacity: 0.75, fontSize: ".9rem" }}>Para confirmar tu pasaje en la fila tenés que estar suscripto a Paseando por ETS 2.</p>
+                  <button type="button" onClick={handleVerificarSuscripcion} disabled={verificando} className="p2-btn p2-btn--dark p2-btn--block">
+                    {verificando ? "Verificando suscripción..." : "Suscribirme y verificar en YouTube"}
                   </button>
                 </div>
               ) : boletoConfirmado !== null ? (
-                <div className="bg-slate-50 p-6 rounded-2xl border border-emerald-200 text-center max-w-xl mx-auto animate-fadeIn w-full shadow-sm">
-                  <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto mb-2.5" />
-                  <h3 className="titulo-seccion text-emerald-600 mb-1.5">¡Pasaje Confirmado N° {boletoConfirmado}!</h3>
-                  <p className="text-[11px] sm:text-xs text-slate-600">Tu viaje de <b>{origen}</b> a <b>{destino}</b> con <b>{empresa}</b> ya está registrado en la base de datos.</p>
+                <div className="p2-card" style={{ textAlign: "center", display: "grid", gap: 8 }}>
+                  <CheckCircle2 className="w-10 h-10 mx-auto text-emerald-600" />
+                  <h3 style={{ fontFamily: "var(--f-sans)", fontWeight: 600, fontSize: "1.5rem", margin: 0 }}>¡Pasaje confirmado N° {boletoConfirmado}!</h3>
+                  <p style={{ margin: 0, opacity: 0.75, fontSize: ".9rem" }}>Tu viaje de <b>{origen}</b> a <b>{destino}</b> con <b>{empresa}</b> ya quedó registrado.</p>
                 </div>
               ) : (
-                <form onSubmit={ejecutarGuardadoPasaje} className="max-w-xl mx-auto animate-fadeIn w-full">
-                  <button type="submit" disabled={isSubmitting} className="w-full bg-black text-white border border-black hover:bg-slate-800 font-bold py-3.5 rounded-2xl transition-all flex items-center justify-center gap-2 cursor-pointer text-xs sm:text-sm shadow-md">
-                    {isSubmitting ? "Emitiendo pasaje..." : "Confirmar Pasaje y Entrar a la Fila"} <ArrowRight className="w-4 h-4" />
+                <form onSubmit={ejecutarGuardadoPasaje}>
+                  <button type="submit" disabled={isSubmitting} className="p2-btn p2-btn--dark p2-btn--block">
+                    {isSubmitting ? "Emitiendo pasaje..." : "Confirmar pasaje y entrar a la fila"} <ArrowRight className="w-4 h-4" />
                   </button>
                 </form>
               )
             ) : (
-              <div className="text-center text-[10px] sm:text-xs font-medium text-slate-600 py-3 px-4 bg-slate-50 rounded-2xl max-w-2xl mx-auto border border-slate-200 w-full shadow-sm leading-relaxed">
-                ℹ️ Los viajes se realizarán por fila según los que vayan pidiendo. Si hay actualización del mapa se va a retrasar los videos para mostrar lo nuevo del mapa.
-              </div>
-            )}
-            </section>
-          </Reveal>
-
-          <Reveal>
-            <div id="catalogo">
-              <ETS2SkinHeroClean />
-            </div>
-          </Reveal>
-
-          <Reveal>
-            <div id="colecciones">
-              <ETS2Collections />
-            </div>
-          </Reveal>
-
-          <div id="fila-pasajes" className="w-full h-1 -mt-6"></div>
-
-          <div className="w-full max-w-6xl mx-auto mt-12 mb-6 px-4 sm:px-6">
-            <div className="flex items-center gap-2">
-              <div className="w-2 h-6 bg-[#75AADB] rounded-full"></div>
-              <h2 className="titulo-seccion text-black">
-                COMUNIDAD
-              </h2>
-            </div>
-          </div>
-
-{/* FILA EN VIVO & RANKING */}
-        <Reveal>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 max-w-4xl mx-auto w-full mt-2">
-            
-            <div className="bg-slate-50 border border-slate-200 p-5 sm:p-6 rounded-2xl sm:rounded-3xl flex flex-col gap-3 shadow-sm">
-              <div className="flex flex-col gap-1">
-                <div className="titulo-seccion flex items-center gap-2 text-black">
-                  <Flame className="w-5 h-5 text-amber-500" /> PASAJES DE LA COMUNIDAD
-                </div>
-                <p className="text-xs sm:text-sm text-slate-500">
-                  Pedidos de suscriptores. (Si piden mas de 2 veces, no se realizara los siguientes pedidos)
-                </p>
-              </div>
-
-{/* 1. SECCIÓN DE VIAJES PENDIENTES (Límite 12) */}
-<div className="flex flex-col gap-2 mt-1">
-  {viajesEnVivo.filter(v => v.estado !== "realizado" && v.estado !== "completado").length > 0 ? (
-    viajesEnVivo
-      .filter(v => v.estado !== "realizado" && v.estado !== "completado")
-      .slice(0, 12)
-      .map((v, idx) => (
-        <div key={v.id} className="bg-white border border-slate-200 p-3.5 rounded-xl flex items-center justify-between shadow-xs">
-          <div className="flex items-center gap-3">
-            <span className="w-6 h-6 rounded-full bg-[#75AADB]/10 text-[#75AADB] border border-[#75AADB]/20 font-mono font-bold text-xs flex items-center justify-center shrink-0">
-              {idx + 1}
-            </span>
-            <div className="flex flex-col">
-              <span className="text-[11px] sm:text-xs font-bold text-black flex items-center gap-1.5">
-                <MapPin className="w-3 h-3 text-[#75AADB]" /> {v.origen} <ArrowRight className="w-3 h-3 text-slate-400" /> {v.destino}
-              </span>
-              <span className="text-[10px] sm:text-[11px] text-slate-500 mt-0.5">Empresa: <b>{v.empresa}</b></span>
-            </div>
-          </div>
-          <span className="bg-emerald-50 text-emerald-600 border border-emerald-200 text-[9px] sm:text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0">Confirmado</span>
-        </div>
-      ))
-  ) : (
-    <div className="text-center py-6 text-xs text-slate-400 bg-white border border-slate-200 rounded-xl">
-      Aún no hay pasajes emitidos hoy. ¡Sé el primero en armar tu ruta!
-    </div>
-  )}
-</div>
-
-{/* 2. SECCIÓN ABAJO: VIAJES HECHOS */}
-<div className="mt-6 pt-4 border-t border-slate-200">
-  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2.5 flex items-center gap-2">
-    <CheckCircle2 className="w-4 h-4 text-emerald-500" /> Viajes Hechos
-  </h4>
-  <div className="flex flex-col gap-2">
-    {viajesEnVivo.filter(v => v.estado === "realizado" || v.estado === "completado").length > 0 ? (
-      viajesEnVivo
-        .filter(v => v.estado === "realizado" || v.estado === "completado")
-        .map((v) => (
-          <div key={v.id} className="bg-slate-100 border border-slate-200 p-3 rounded-xl flex items-center justify-between opacity-85">
-            <div className="flex items-center gap-3">
-              <span className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-700 font-bold text-[10px] flex items-center justify-center shrink-0">✓</span>
-              <div className="flex flex-col">
-                <span className="text-[11px] font-bold text-slate-700 flex items-center gap-1.5">
-                  {v.origen} <ArrowRight className="w-3 h-3 text-slate-400" /> {v.destino}
-                </span>
-                <span className="text-[10px] text-slate-500">Empresa: {v.empresa}</span>
-              </div>
-          </div>
-          <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Completado</span>
-        </div>
-      ))
-    ) : (
-      <div className="text-center py-3 text-[11px] text-slate-400 bg-slate-100/50 border border-dashed border-slate-200 rounded-xl">
-        Todavía no se marcó ningún viaje como realizado.
-      </div>
-    )}
-  </div>
-</div>
-            </div>
-
-            <div className="bg-slate-50 border border-slate-200 p-5 sm:p-6 rounded-2xl sm:rounded-3xl flex flex-col gap-3 shadow-sm">
-              <div className="flex flex-col gap-1">
-                <div className="titulo-seccion flex items-center gap-2 text-black">
-                  <Trophy className="w-5 h-5 text-amber-500" /> RANKING DE EMPRESAS
-                </div>
-                <p className="text-xs sm:text-sm text-slate-500">
-                  Empresas mas elegidas por los suscriptores.
-                </p>
-              </div>
-
-              <div className="flex flex-col gap-2.5 mt-1">
-                {rankingEmpresas.length > 0 ? (
-                  rankingEmpresas.slice(0, 10).map(([empresaNombre, total], idx) => (
-                    <div key={empresaNombre} className="bg-white border border-slate-200 p-3 rounded-xl flex items-center justify-between shadow-xs">
-                      <div className="flex items-center gap-2.5">
-                        <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ${idx === 0 ? 'bg-yellow-400 text-black' : idx === 1 ? 'bg-slate-300 text-black' : idx === 2 ? 'bg-amber-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
-                          {idx + 1}
-                        </span>
-                        <span className="text-xs sm:text-sm font-bold text-black">{empresaNombre}</span>
-                      </div>
-                      <span className="text-[11px] font-mono font-bold text-[#75AADB] bg-[#75AADB]/10 px-2.5 py-0.5 rounded-lg">
-                        {total} {total === 1 ? 'pasaje' : 'pasajes'}
-                      </span>
-                    </div>
-                  ))
-                ) : (
-                  <div className="text-center py-6 text-xs text-slate-400 bg-white border border-slate-200 rounded-xl">
-                    Esperando registros para calcular el ranking...
-                  </div>
-                )}
-              </div>
-            </div>
-
-          </div>
-        </Reveal>
-
-        <Reveal>
-          <div id="donacion" className="bg-slate-50 border border-slate-200 p-6 sm:p-8 md:p-12 rounded-2xl sm:rounded-3xl shadow-sm mt-2 flex flex-col items-center text-center gap-5 max-w-4xl mx-auto w-full">
-            <div className="eyebrow-badge inline-flex items-center gap-1.5 bg-red-500/10 text-red-500 border border-red-500/20 px-3.5 py-1 rounded-full">
-              🎯 ¡Objetivo en Ruta!
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <h3 className="titulo-seccion text-black">¡Ayudanos a mantener las rutas y sorteamos el Mapa Ceibo!</h3>
-            </div>
-
-            <div className="w-full bg-white border border-slate-200 p-5 rounded-2xl flex flex-col gap-2.5 shadow-xs">
-              <div className="flex justify-between items-center text-xs font-bold">
-                <span className="text-slate-500">Progreso:</span>
-                <span className="text-[#75AADB] font-mono">0%</span>
-              </div>
-              <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden border border-slate-200">
-                <div className="bg-[#75AADB] h-full rounded-full" style={{ width: "0%" }}></div>
-              </div>
-              <p className="text-[11px] text-slate-500 mt-1">
-                Cada que la comunidad llega a la meta sorteamos el mapa ceibo. 🇦🇷🗺️
+              <p style={{ margin: 0, textAlign: "center", fontSize: ".85rem", opacity: 0.75 }}>
+                Los viajes se hacen por orden de pedido. Si sale una actualización del mapa, los videos se atrasan para mostrar lo nuevo.
               </p>
-            </div>
-
-            <a
-              href="https://link.mercadopago.com.ar/paseandoporets"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="bg-[#75AADB] hover:bg-[#5b90c2] text-white font-bold py-3 px-7 rounded-xl text-xs sm:text-sm transition-all shadow-md cursor-pointer inline-flex items-center justify-center gap-2"
-            >
-              Donar
-            </a>
+            )}
           </div>
-        </Reveal>
+        </div>
+      </section>
 
-        <Reveal>
-          <section className="bg-slate-50 border border-slate-200 p-6 sm:p-8 md:p-12 rounded-2xl sm:rounded-3xl shadow-sm mt-2 flex flex-col gap-5 max-w-4xl mx-auto w-full">
-            <div className="text-center max-w-xl mx-auto mb-1">
-              <span className="eyebrow-badge text-[#75AADB] bg-[#75AADB]/10 px-2.5 py-0.5 rounded-full">Dudas Frecuentes</span>
-              <h3 className="titulo-seccion text-black mt-1.5">¿Tenés preguntas? Te respondo.</h3>
-            </div>
+      <Catalogo />
+      <ETS2Collections />
 
-            <div className="flex flex-col gap-2.5 max-w-3xl mx-auto w-full">
-              {faqList.map((item, idx) => {
-                const isOpen = openFaq === idx;
-                return (
-                  <div key={idx} className="bg-white border border-slate-200 rounded-xl overflow-hidden transition-all shadow-xs">
-                    <button 
-                      onClick={() => setOpenFaq(isOpen ? null : idx)}
-                      className="w-full p-4 text-left font-bold text-xs sm:text-sm md:text-base text-black flex items-center justify-between gap-3 cursor-pointer"
-                    >
-                      <span>{item.q}</span>
-                      <ChevronDown className={`w-4 h-4 text-slate-500 transition-transform duration-300 shrink-0 ${isOpen ? "rotate-180" : ""}`} />
-                    </button>
-                    {isOpen && (
-                      <div className="px-4 pb-4 text-xs text-slate-600 leading-relaxed border-t border-slate-100 pt-2.5">
-                        {item.a}
+      {/* COMUNIDAD */}
+      <section className="p2-sec p2-dark" id="comunidad">
+        <div className="p2-wrap">
+          <div className="p2-head">
+            <h2 className="p2-title">Comunidad</h2>
+            <p className="p2-sub">Los pasajes que pidieron los suscriptores, en vivo.</p>
+          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <Reveal className="p2-card p2-ticket">
+              <p className="p2-label" style={{ margin: "0 0 4px" }}>Pasajes en fila</p>
+              <p style={{ margin: "0 0 16px", fontSize: ".85rem", opacity: 0.7 }}>Si alguien pide más de 2 veces, los pedidos siguientes no se hacen.</p>
+              <div className="p2-list">
+                {pendientes.length > 0 ? pendientes.slice(0, 12).map((v, idx) => (
+                  <div key={v.id} className="p2-item">
+                    <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
+                      <span className="p2-num">{idx + 1}</span>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 700 }}>{v.origen} → {v.destino}</div>
+                        <div style={{ fontSize: ".78rem", opacity: 0.7 }}>{v.empresa}</div>
                       </div>
-                    )}
+                    </div>
+                    <span className="p2-pill">Confirmado</span>
                   </div>
-                );
-              })}
-            </div>
-          </section>
-        </Reveal>
+                )) : <div className="p2-empty">Todavía no hay pasajes. ¡Armá el primero!</div>}
+              </div>
 
-        </main>
-      </div>
+              {noSeHaran.length > 0 && (
+                <>
+                  <p className="p2-label" style={{ margin: "28px 0 12px" }}>No se harán</p>
+                  <div className="p2-list">
+                    {noSeHaran.map((v) => (
+                      <div key={v.id} className="p2-item p2-item--cancel">
+                        <div>
+                          <div style={{ fontWeight: 700 }}>✕ {v.origen} → {v.destino}</div>
+                          <div style={{ fontSize: ".78rem", opacity: 0.7 }}>{v.empresa}</div>
+                        </div>
+                        <span className="p2-pill">No se hará</span>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
 
-      <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-3">
-        <button
-          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-          className="text-slate-300 hover:text-white p-2.5 transition-all hover:scale-110 cursor-pointer flex items-center justify-center drop-shadow-md"
-          title="Volver arriba"
-        >
-          <ArrowUp className="w-5 h-5 stroke-[2.5]" />
-        </button>
-      </div>
+              <p className="p2-label" style={{ margin: "28px 0 12px" }}>Viajes hechos</p>
+              <div className="p2-list">
+                {hechos.length > 0 ? hechos.map((v) => (
+                  <div key={v.id} className="p2-item p2-item--done">
+                    <div>
+                      <div style={{ fontWeight: 700 }}>✓ {v.origen} → {v.destino}</div>
+                      <div style={{ fontSize: ".78rem", opacity: 0.7 }}>{v.empresa}</div>
+                    </div>
+                    <span className="p2-label" style={{ opacity: 0.6 }}>Hecho</span>
+                  </div>
+                )) : <div className="p2-empty">Todavía no se marcó ningún viaje como hecho.</div>}
+              </div>
 
-      <footer className="mt-auto py-10 px-4 sm:px-6 md:px-12 bg-slate-50 border-t border-slate-200 text-slate-600 text-xs w-full">
-        <div className="max-w-4xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
-          <div className="flex flex-col gap-1.5">
-            <h4 className="titulo-card text-black">Paseando por ETS 2</h4>
-            <p className="text-slate-500 leading-relaxed text-[11px] sm:text-xs">Plataforma oficial de rutas argentinas, simulación y comunidad de larga distancia.</p>
-          </div>
+            </Reveal>
 
-          <div className="flex flex-col gap-1.5">
-            <h4 className="titulo-card text-black">Desarrollo y Branding</h4>
-            <p className="text-slate-500 text-[11px] sm:text-xs">Diseñado y desarrollado por <a href="https://ndiweb.com" target="_blank" rel="noopener noreferrer" className="text-black font-bold underline hover:text-[#75AADB] inline-flex items-center gap-1">NDI | Diseño & Web <ExternalLink className="w-3 h-3" /></a>.</p>
-            <a href="https://ndiweb.com" target="_blank" rel="noopener noreferrer" className="text-[#75AADB] font-semibold hover:underline">www.ndiweb.com</a>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <h4 className="titulo-card text-black">Marco Legal</h4>
-            <a href="/paseandoporets2/terminos.html" className="text-slate-500 hover:text-black transition-colors text-[11px] sm:text-xs">Términos y Condiciones</a>
-            <a href="/paseandoporets2/privacidad.html" className="text-slate-500 hover:text-black transition-colors text-[11px] sm:text-xs">Política de Privacidad</a>
+            <Reveal className="p2-card p2-ticket">
+              <p className="p2-label" style={{ margin: "0 0 4px" }}>Ranking de empresas</p>
+              <p style={{ margin: "0 0 16px", fontSize: ".85rem", opacity: 0.7 }}>Las más elegidas por los suscriptores.</p>
+              <div className="p2-list">
+                {rankingEmpresas.length > 0 ? rankingEmpresas.slice(0, 10).map(([nombre, total], idx) => (
+                  <div key={nombre} className="p2-item">
+                    <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                      <span className="p2-num" style={idx === 0 ? { background: "var(--sol)", color: "var(--oscuro)" } : undefined}>{idx + 1}</span>
+                      <span style={{ fontWeight: 700 }}>{nombre}</span>
+                    </div>
+                    <span className="p2-pill">{total} {total === 1 ? "pasaje" : "pasajes"}</span>
+                  </div>
+                )) : <div className="p2-empty">Esperando pasajes para armar el ranking...</div>}
+              </div>
+            </Reveal>
           </div>
         </div>
+      </section>
 
-        <div className="max-w-4xl mx-auto pt-4 border-t border-slate-200 text-center flex flex-col md:flex-row items-center justify-between gap-3 text-slate-400 text-[10px] sm:text-xs">
-          <p>© 2026 Paseando por ETS 2 — Todos los derechos reservados.</p>
-          <p>Ledesma, Jujuy, Argentina</p>
+      {/* DONAR */}
+      <section className="p2-sec p2-light p2-contact" id="donar">
+        <p className="p2-label" style={{ margin: "0 0 24px" }}>¿Querés sumar a la ruta?</p>
+        <a className="p2-big" href="https://link.mercadopago.com.ar/paseandoporets" target="_blank" rel="noopener noreferrer">DONAR</a>
+        <p style={{ margin: "32px auto 0", maxWidth: "36ch", fontFamily: "var(--f-sans)", fontSize: "clamp(1.1rem, 1.6vw, 1.4rem)", lineHeight: 1.45 }}>
+          Cada vez que la comunidad llega a la meta, sorteamos el Mapa Ceibo.
+        </p>
+        <div style={{ maxWidth: 420, margin: "28px auto 0", display: "grid", gap: 8 }}>
+          <div className="p2-label" style={{ display: "flex", justifyContent: "space-between" }}><span>Progreso</span><span>0%</span></div>
+          <div className="p2-bar"><div style={{ width: "0%" }} /></div>
         </div>
-    </footer>
+      </section>
 
-    <CookieBanner />
-  </div>
-);
+      <footer className="p2-footer">
+        <div className="p2-footer__grid">
+          <div>
+            <p className="p2-footer__head">¿Armamos el próximo viaje?</p>
+            <a className="p2-btn" href="#boleteria">Ir a la boletería</a>
+          </div>
+          <div className="p2-footer__col">
+            <p className="p2-footer__k">Redes</p>
+            {redes.map(r => <a key={r.label} href={r.href} target="_blank" rel="noopener noreferrer">{r.label} ↗︎</a>)}
+          </div>
+          <div className="p2-footer__col">
+            <p className="p2-footer__k">Más</p>
+            <a href="https://ndiweb.com" target="_blank" rel="noopener noreferrer">Diseño: NDI | Diseño & Web ↗︎</a>
+            <a href="/paseandoporets2/terminos.html">Términos y condiciones</a>
+            <a href="/paseandoporets2/privacidad.html">Política de privacidad</a>
+          </div>
+        </div>
+        <p className="p2-footer__big" aria-hidden="true">Paseando por ETS 2</p>
+        <div className="p2-footer__copy">
+          <span>© 2026 Paseando por ETS 2. Todos los derechos reservados.</span>
+          <span>Ledesma, Jujuy, Argentina</span>
+        </div>
+      </footer>
+
+      <CookieBanner />
+    </div>
+  );
 }
