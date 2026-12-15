@@ -1121,8 +1121,9 @@ export default function Header() {
                                 </p>
 
                                 <p className="mt-1 line-clamp-2 text-xs leading-5 text-zinc-600 dark:text-zinc-400">
-                                  {notificacion.descripcion ||
-                                    "Nueva actividad registrada."}
+                                  {notificacion.descripcion
+                                    ? textoConFechasLegibles(notificacion.descripcion)
+                                    : "Nueva actividad registrada."}
                                 </p>
 
                                 <p className="mt-2 text-[11px] text-zinc-400 dark:text-zinc-600">
