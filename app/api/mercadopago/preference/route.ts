@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { MercadoPagoConfig, Preference } from "mercadopago";
 
+import { adminDb } from "@/lib/firebaseAdmin";
+
 const accessToken =
   process.env.MERCADOPAGO_ACCESS_TOKEN || process.env.MP_ACCESS_TOKEN;
 
@@ -56,6 +58,38 @@ export async function POST(req: Request) {
       return NextResponse.json(
         { error: "Ese horario ya pasó o no es válido. Elegí otro." },
         { status: 409 }
+      );
+    }
+
+    // El monto viene del navegador: solo se acepta si es la seña configurada o el precio real del servicio.
+    if (
+      typeof empresaId !== "string" ||
+      typeof servicioId !== "string" ||
+      !empresaId ||
+      !servicioId ||
+      empresaId.includes("/") ||
+      servicioId.includes("/")
+    ) {
+      return NextResponse.json({ error: "Datos de reserva inválidos." }, { status: 400 });
+    }
+    const empresaRef = adminDb.collection("companies").doc(empresaId);
+    const [empresaSnap, servicioSnap] = await Promise.all([
+      empresaRef.get(),
+      empresaRef.collection("catalog").doc(servicioId).get(),
+    ]);
+    const sena = empresaSnap.data()?.senaConfig as
+      | { habilitada?: boolean; monto?: number }
+      | undefined;
+    const montoSena =
+      sena && sena.habilitada !== false ? Number(sena.monto) || 0 : 0;
+    const precioServicio = Number(servicioSnap.data()?.precio) || 0;
+    const montoPermitido =
+      (montoSena > 0 && montoFinal === montoSena) ||
+      (precioServicio > 0 && montoFinal === precioServicio);
+    if (!empresaSnap.exists || !servicioSnap.exists || !montoPermitido) {
+      return NextResponse.json(
+        { error: "El monto a pagar no coincide con el del negocio. Recargá la página." },
+        { status: 400 }
       );
     }
 
