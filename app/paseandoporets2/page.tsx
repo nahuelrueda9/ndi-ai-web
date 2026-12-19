@@ -377,8 +377,7 @@ export default function Page() {
 
   const [modoSeleccionMapa, setModoSeleccionMapa] = useState<"origen" | "destino">("origen");
 
-  const [viajesEnVivo, setViajesEnVivo] = useState<Array<{ id: string; origen: string; destino: string; empresa: string; usuario: string; estado?: string }>>([]);
-  const [rankingEmpresas, setRankingEmpresas] = useState<Array<[string, number]>>([]);
+  const [viajesEnVivo, setViajesEnVivo] = useState<Array<{ id: string; origen: string; destino: string; empresa: string; usuario: string; estado?: string; video?: string }>>([]);
 
 
   const mapApiRef = useRef<any>(null);
@@ -399,20 +398,8 @@ export default function Page() {
       );
       const unsubscribe = onSnapshot(q, (snapshot) => {
         const docs: any[] = [];
-        const conteoEmpresas: Record<string, number> = {};
-
-        snapshot.forEach((doc) => {
-          const data = doc.data();
-          docs.push({ id: doc.id, ...data });
-          if (data.empresa) {
-            const empCruda = data.empresa.trim();
-            conteoEmpresas[empCruda] = (conteoEmpresas[empCruda] || 0) + 1;
-          }
-        });
-
+        snapshot.forEach((doc) => { docs.push({ id: doc.id, ...doc.data() }); });
         setViajesEnVivo(docs);
-        const sortedRanking = Object.entries(conteoEmpresas).sort((a, b) => b[1] - a[1]);
-        setRankingEmpresas(sortedRanking);
       });
       return () => unsubscribe();
     } catch (error) {
@@ -807,7 +794,11 @@ export default function Page() {
                 </>
               )}
 
-              <p className="p2-label" style={{ margin: "28px 0 12px" }}>Viajes hechos</p>
+            </Reveal>
+
+            <Reveal className="p2-card p2-ticket">
+              <p className="p2-label" style={{ margin: "0 0 4px" }}>Viajes hechos</p>
+              <p style={{ margin: "0 0 16px", fontSize: ".85rem", opacity: 0.7 }}>Los pedidos que ya salieron en el canal.</p>
               <div className="p2-list">
                 {hechos.length > 0 ? hechos.map((v) => (
                   <div key={v.id} className="p2-item p2-item--done">
@@ -815,26 +806,14 @@ export default function Page() {
                       <div style={{ fontWeight: 700 }}>✓ {v.origen} → {v.destino}</div>
                       <div style={{ fontSize: ".78rem", opacity: 0.7 }}>{v.empresa}</div>
                     </div>
-                    <span className="p2-label" style={{ opacity: 0.6 }}>Hecho</span>
+                    {/* Campo "video" en Firebase: solo links de YouTube (la colección la escribe el público) */}
+                    {/^https:\/\/(www\.)?(youtube\.com|youtu\.be)\//.test(v.video || "") ? (
+                      <a className="p2-btn p2-btn--dark p2-item__video" href={v.video} target="_blank" rel="noopener noreferrer">▶&#xFE0E; Ver video</a>
+                    ) : (
+                      <span className="p2-label" style={{ opacity: 0.6 }}>Hecho</span>
+                    )}
                   </div>
                 )) : <div className="p2-empty">Todavía no se marcó ningún viaje como hecho.</div>}
-              </div>
-
-            </Reveal>
-
-            <Reveal className="p2-card p2-ticket">
-              <p className="p2-label" style={{ margin: "0 0 4px" }}>Ranking de empresas</p>
-              <p style={{ margin: "0 0 16px", fontSize: ".85rem", opacity: 0.7 }}>Las más elegidas por los suscriptores.</p>
-              <div className="p2-list">
-                {rankingEmpresas.length > 0 ? rankingEmpresas.slice(0, 10).map(([nombre, total], idx) => (
-                  <div key={nombre} className="p2-item">
-                    <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                      <span className="p2-num" style={idx === 0 ? { background: "var(--sol)", color: "var(--oscuro)" } : undefined}>{idx + 1}</span>
-                      <span style={{ fontWeight: 700 }}>{nombre}</span>
-                    </div>
-                    <span className="p2-pill">{total} {total === 1 ? "pasaje" : "pasajes"}</span>
-                  </div>
-                )) : <div className="p2-empty">Esperando pasajes para armar el ranking...</div>}
               </div>
             </Reveal>
           </div>

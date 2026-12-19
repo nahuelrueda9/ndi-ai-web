@@ -383,6 +383,8 @@ function Escena({ apiRef, capaRef, ...props }: Props & Hover & { apiRef: React.M
         minAzimuthAngle={-0.8}
         maxAzimuthAngle={0.8}
         screenSpacePanning={false}
+        // Un dedo no mueve el mapa (así se puede scrollear la página); dos dedos lo mueven y hacen zoom.
+        touches={{ ONE: undefined, TWO: THREE.TOUCH.DOLLY_PAN }}
       />
       <Camara apiRef={apiRef} />
       <Proyector capaRef={capaRef} />
@@ -511,7 +513,8 @@ const GloboCeibo = forwardRef<ApiCamara, Props>((props, ref) => {
         <div className="flex flex-wrap gap-x-3 gap-y-1">
           <span><i className="mr-1 inline-block h-2 w-2 rounded-full" style={{ background: COLOR_ORIGEN }} />Origen</span>
           <span><i className="mr-1 inline-block h-2 w-2 rounded-full" style={{ background: COLOR_DESTINO }} />Destino</span>
-          <span className="text-slate-500">Arrastrá para mover · rueda o + / − para zoom</span>
+          <span className="text-slate-500 [@media(pointer:coarse)]:hidden">Arrastrá para mover · rueda o + / − para zoom</span>
+          <span className="hidden text-slate-500 [@media(pointer:coarse)]:inline">Tocá una ciudad · usá dos dedos para mover el mapa</span>
         </div>
       </div>
     </div>

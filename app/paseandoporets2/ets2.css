@@ -306,3 +306,6 @@
   .p2-col__arrow svg { width: 15px; height: 15px; }
   .p2-col-cta { grid-column: 1 / -1; }
 }
+.p2-item__video { flex: none; padding: 7px 12px; font-size: .68rem; }
+/* Celular: OrbitControls pone touch-action:none en el canvas y bloquea el scroll; un dedo vuelve a scrollear */
+@media (pointer: coarse) { .p2-map, .p2-map * { touch-action: pan-y !important; } }
